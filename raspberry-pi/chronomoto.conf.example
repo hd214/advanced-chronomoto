@@ -20,7 +20,8 @@ ARCHIVE_TITLE=ARCHIVE
 DEFAULT_SPLIT=60
 
 # Show archive panel, top-bar archive controls, time-to-go bar, and refresh logic (1 = on, 0 = off)
-ENABLE_BOTTOM_ARCHIVE=1
+ENABLE_ARCHIVE=1
+# Alias: ENABLE_BOTTOM_ARCHIVE=1
 
 # Enable the analog clock in the top-right panel (1 = on, 0 = off)
 CLOCK_ENABLED=1

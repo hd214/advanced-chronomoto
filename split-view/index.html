@@ -290,6 +290,7 @@
       cursor: pointer;
     }
 
+    .hidden { display: none !important; }
     .archive-ui.hidden { display: none !important; }
     .archive-panel.hidden { display: none !important; }
   </style>
@@ -373,11 +374,12 @@
     defaultSplit: 60,
     clockEnabled: true,
     enableBottomArchive: true,
+    enableArchive: true,
   }, window.CHRONOMOTO_SPLIT_CONFIG || {});
 
   const BASE = 'https://live.chronomoto.com/';
   const BOTTOM_URL = CFG.bottomUrl;
-  const ARCHIVE_ON = CFG.enableBottomArchive !== false;
+  const ARCHIVE_ON = (CFG.enableBottomArchive !== false) && (CFG.enableArchive !== false);
   const CLOCK_ON = CFG.clockEnabled !== false;
 
   let currentTopPath = CFG.topPath || 'channel1/';
@@ -395,6 +397,7 @@
   const ttgBar = $('ttg-bar');
   const ttgFill = $('ttg-fill');
   const container = $('container');
+  const topbar = $('topbar');
   const dragOverlay = $('drag-overlay');
   const topInner = document.querySelector('.top-inner');
   const topLeft = document.querySelector('.top-left');
@@ -424,6 +427,7 @@
   }
 
   function applyArchiveVisibility() {
+    topbar.classList.toggle('hidden', !ARCHIVE_ON);
     document.querySelectorAll('.archive-ui').forEach(el => {
       el.classList.toggle('hidden', !ARCHIVE_ON);
     });
@@ -433,6 +437,7 @@
     $('snap-bar').classList.toggle('hidden', !ARCHIVE_ON);
     panelTop.classList.toggle('full-height', !ARCHIVE_ON);
     panelTop.style.flex = ARCHIVE_ON ? '' : '1 1 0';
+    container.style.height = ARCHIVE_ON ? 'calc(100vh - 38px)' : '100vh';
   }
 
   function applyLayout(pct) {

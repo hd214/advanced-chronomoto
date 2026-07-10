@@ -35,7 +35,7 @@ nano chronomoto.conf
 | `BOTTOM_URL` | `https://live.chronomoto.com/archive` | Bottom iframe — archive |
 | `ARCHIVE_TITLE` | `ARCHIVE` | Label on the archive badge in the top bar |
 | `DEFAULT_SPLIT` | `60` | Top panel height % (60 = 60/40 split) |
-| `ENABLE_BOTTOM_ARCHIVE` | `1` | Archive panel, top-bar badge/buttons, TTG bar, and refresh (`0` = live only) |
+| `ENABLE_ARCHIVE` | `1` | Archive panel, top-bar badge/buttons, TTG bar, and refresh (`0` = live only). Alias: `ENABLE_BOTTOM_ARCHIVE` |
 | `CLOCK_ENABLED` | `1` | Analog clock in top-right (`0` = hide, live iframe full width) |
 
 Or pass variables directly:

@@ -20,8 +20,9 @@
 #   BOTTOM_URL=...         Archive URL for bottom panel
 #   ARCHIVE_TITLE=ARCHIVE  Badge label for archive panel
 #   DEFAULT_SPLIT=60       Top panel height percent
-#   ENABLE_BOTTOM_ARCHIVE=1  Archive panel, top-bar controls, TTG bar, refresh (1/0)
-#   CLOCK_ENABLED=1          Analog clock panel (1/0)
+#   ENABLE_ARCHIVE=1        Archive panel, top-bar controls, TTG bar, refresh (1/0)
+#                           Alias: ENABLE_BOTTOM_ARCHIVE=1
+#   CLOCK_ENABLED=1         Analog clock panel (1/0)
 
 set -euo pipefail
 
@@ -41,6 +42,7 @@ TOP_URL="${TOP_URL:-https://live.chronomoto.com/mx/}"
 BOTTOM_URL="${BOTTOM_URL:-https://live.chronomoto.com/archive}"
 ARCHIVE_TITLE="${ARCHIVE_TITLE:-ARCHIVE}"
 DEFAULT_SPLIT="${DEFAULT_SPLIT:-60}"
+if [[ -n "${ENABLE_ARCHIVE:-}" ]]; then ENABLE_BOTTOM_ARCHIVE="${ENABLE_ARCHIVE}"; fi
 ENABLE_BOTTOM_ARCHIVE="${ENABLE_BOTTOM_ARCHIVE:-1}"
 CLOCK_ENABLED="${CLOCK_ENABLED:-1}"
 

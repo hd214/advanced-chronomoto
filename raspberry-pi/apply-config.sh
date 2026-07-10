@@ -19,6 +19,7 @@ TOP_URL="${TOP_URL:-https://live.chronomoto.com/channel1/}"
 BOTTOM_URL="${BOTTOM_URL:-https://live.chronomoto.com/archive}"
 ARCHIVE_TITLE="${ARCHIVE_TITLE:-ARCHIVE}"
 DEFAULT_SPLIT="${DEFAULT_SPLIT:-60}"
+if [[ -n "${ENABLE_ARCHIVE:-}" ]]; then ENABLE_BOTTOM_ARCHIVE="${ENABLE_ARCHIVE}"; fi
 ENABLE_BOTTOM_ARCHIVE="${ENABLE_BOTTOM_ARCHIVE:-1}"
 CLOCK_ENABLED="${CLOCK_ENABLED:-1}"
 CHRONOMOTO_FILTER_ENABLED="${CHRONOMOTO_FILTER_ENABLED:-}"
@@ -50,6 +51,7 @@ window.CHRONOMOTO_SPLIT_CONFIG = {
   defaultSplit: ${DEFAULT_SPLIT},
   clockEnabled: $(js_bool "$CLOCK_ENABLED"),
   enableBottomArchive: $(js_bool "$ENABLE_BOTTOM_ARCHIVE"),
+  enableArchive: $(js_bool "$ENABLE_BOTTOM_ARCHIVE"),
 };
 EOF
 

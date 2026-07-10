@@ -6,4 +6,5 @@ window.CHRONOMOTO_SPLIT_CONFIG = {
   defaultSplit: 60,
   clockEnabled: true,
   enableBottomArchive: true,
+  enableArchive: true,
 };
