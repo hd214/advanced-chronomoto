@@ -7,8 +7,8 @@
 # Rider number to highlight in the live timing iframe (leave empty to disable)
 HIGHLIGHT_NO=214
 
-# Top panel: live timing URL
-TOP_URL=https://live.chronomoto.com/mx/
+# Top panel: live timing URL (path is extracted for split-view)
+TOP_URL=https://live.chronomoto.com/channel1/
 
 # Bottom panel: archive URL
 BOTTOM_URL=https://live.chronomoto.com/archive
@@ -19,12 +19,8 @@ ARCHIVE_TITLE=ARCHIVE
 # Default top/bottom split ratio (percent for top panel)
 DEFAULT_SPLIT=60
 
-# Archive refresh interval in milliseconds (default: 60000 = 1 minute)
-ARCHIVE_REFRESH_MS=60000
+# Show archive panel, top-bar archive controls, time-to-go bar, and refresh logic (1 = on, 0 = off)
+ENABLE_BOTTOM_ARCHIVE=1
 
-# Enable the analog clock in the top-right panel (1 = enabled, 0 = disabled)
-# Set to 0 to hide the clock and give the top panel full width.
+# Enable the analog clock in the top-right panel (1 = on, 0 = off)
 CLOCK_ENABLED=1
-
-# Archive refresh interval in milliseconds (default: 60000 = 1 minute)
-ARCHIVE_REFRESH_MS=60000

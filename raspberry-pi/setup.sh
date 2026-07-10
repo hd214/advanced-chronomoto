@@ -20,6 +20,8 @@
 #   BOTTOM_URL=...         Archive URL for bottom panel
 #   ARCHIVE_TITLE=ARCHIVE  Badge label for archive panel
 #   DEFAULT_SPLIT=60       Top panel height percent
+#   ENABLE_BOTTOM_ARCHIVE=1  Archive panel, top-bar controls, TTG bar, refresh (1/0)
+#   CLOCK_ENABLED=1          Analog clock panel (1/0)
 
 set -euo pipefail
 
@@ -39,6 +41,8 @@ TOP_URL="${TOP_URL:-https://live.chronomoto.com/mx/}"
 BOTTOM_URL="${BOTTOM_URL:-https://live.chronomoto.com/archive}"
 ARCHIVE_TITLE="${ARCHIVE_TITLE:-ARCHIVE}"
 DEFAULT_SPLIT="${DEFAULT_SPLIT:-60}"
+ENABLE_BOTTOM_ARCHIVE="${ENABLE_BOTTOM_ARCHIVE:-1}"
+CLOCK_ENABLED="${CLOCK_ENABLED:-1}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Run as root: sudo bash setup.sh"
@@ -70,6 +74,7 @@ log "  Boot delay     : ${BOOT_DELAY}s"
 log "  Top URL        : $TOP_URL"
 log "  Archive title  : $ARCHIVE_TITLE"
 log "  Highlight No.  : ${HIGHLIGHT_NO:-(disabled)}"
+log "  Archive enabled : ${ENABLE_BOTTOM_ARCHIVE}"
 
 # ── System update / upgrade ──────────────────────────────────────────────────
 export DEBIAN_FRONTEND=noninteractive
@@ -136,7 +141,8 @@ chmod +x "$INSTALL_DIR/raspberry-pi/kiosk.sh" \
          "$INSTALL_DIR/raspberry-pi/apply-config.sh" 2>/dev/null || true
 
 # Apply TOP_URL, ARCHIVE_TITLE, HIGHLIGHT_NO, etc. to split-view + extension
-export HIGHLIGHT_NO TOP_URL BOTTOM_URL ARCHIVE_TITLE DEFAULT_SPLIT
+export HIGHLIGHT_NO TOP_URL BOTTOM_URL ARCHIVE_TITLE DEFAULT_SPLIT \
+  ENABLE_BOTTOM_ARCHIVE CLOCK_ENABLED
 # Export filter settings so apply-config can write defaults into the extension
 export CHRONOMOTO_FILTER_ENABLED="${CHRONOMOTO_FILTER_ENABLED:-}"
 export CHRONOMOTO_FILTER_TEXT="${CHRONOMOTO_FILTER_TEXT:-}"
@@ -171,6 +177,8 @@ CHRONOMOTO_TOP_URL=$TOP_URL
 CHRONOMOTO_BOTTOM_URL=$BOTTOM_URL
 CHRONOMOTO_ARCHIVE_TITLE=$ARCHIVE_TITLE
 CHRONOMOTO_DEFAULT_SPLIT=$DEFAULT_SPLIT
+CHRONOMOTO_ENABLE_BOTTOM_ARCHIVE=$ENABLE_BOTTOM_ARCHIVE
+CHRONOMOTO_CLOCK_ENABLED=$CLOCK_ENABLED
 CHRONOMOTO_FILTER_ENABLED=${CHRONOMOTO_FILTER_ENABLED:-}
 CHRONOMOTO_FILTER_TEXT=${CHRONOMOTO_FILTER_TEXT:-}
 # CHRONOMOTO_KIOSK_URL=https://hd214.github.io/advanced-chronomoto/split-view/index.html

@@ -7,13 +7,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chronomoto · Live Split View</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Barlow+Condensed:wght@300;500;700;900&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Barlow+Condensed:wght@700;900&display=swap');
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
       --divider-h: 6px;
-      --chrome-h: 36px;
+      --ttg-h: 2px;
       --bg: #0a0b0d;
       --surface: #111318;
       --border: #1e2229;
@@ -22,6 +22,8 @@
       --text: #c8cdd6;
       --muted: #4a5060;
       --live: #ff3838;
+      --ttg-ok: #22c55e;
+      --ttg-alert: #ef4444;
     }
 
     html, body {
@@ -40,7 +42,6 @@
       align-items: center;
       padding: 0 12px;
       gap: 8px;
-      position: relative;
       z-index: 100;
     }
 
@@ -57,7 +58,6 @@
 
     #topbar .pill {
       font-size: 10px;
-      font-weight: 500;
       letter-spacing: 0.08em;
       padding: 3px 8px;
       border-radius: 2px;
@@ -71,16 +71,13 @@
       height: 18px;
       background: var(--border);
       flex-shrink: 0;
-      margin: 0 2px;
     }
 
     .badge {
       font-size: 9px;
-      font-weight: 500;
       padding: 2px 6px;
       border-radius: 2px;
       letter-spacing: 0.06em;
-      flex-shrink: 0;
     }
     .badge-live {
       background: rgba(255,56,56,0.15);
@@ -96,40 +93,38 @@
     .panel-url {
       font-size: 10px;
       color: var(--muted);
-      opacity: 0.6;
-      white-space: nowrap;
+      opacity: 0.7;
+      max-width: 160px;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 160px;
+      white-space: nowrap;
     }
 
     .action-btn {
       background: none;
       border: 1px solid var(--border);
       color: var(--muted);
-      font-family: 'DM Mono', monospace;
+      font-family: inherit;
       font-size: 10px;
       padding: 2px 8px;
       border-radius: 2px;
       cursor: pointer;
-      transition: all 0.15s;
-      flex-shrink: 0;
     }
     .action-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-    #topbar .live-dot {
+    .live-dot {
       display: inline-block;
-      width: 7px; height: 7px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--live);
       box-shadow: 0 0 6px var(--live);
       animation: pulse 1.4s ease-in-out infinite;
       margin-right: 5px;
     }
-
     @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.5; transform: scale(0.85); }
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
     }
 
     #container {
@@ -139,43 +134,55 @@
       overflow: hidden;
     }
 
-    .panel {
-      position: relative;
-      overflow: hidden;
+    .panel { position: relative; overflow: hidden; flex-shrink: 0; }
+    #panel-top { flex: 0 0 calc(60% - 3px); }
+    #panel-bottom { flex: 1 1 0; min-height: 0; }
+
+    #panel-top.full-height { flex: 1 1 0 !important; min-height: 0; }
+
+    .top-inner { height: 100%; display: flex; }
+    .top-left { position: relative; flex: 0 0 calc(70% - 4px); min-width: 160px; }
+    .top-right {
+      flex: 1;
+      min-width: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+    }
+    #top-divider {
+      width: 8px;
+      cursor: col-resize;
+      background: var(--border);
       flex-shrink: 0;
     }
 
-    #panel-bottom { flex: 1 1 0; min-height: 0; }
+    .frame-wrap { position: absolute; inset: 0; }
 
-    .frame-wrap {
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: var(--bg);
+    }
+
+    #bottom-buffer { position: absolute; inset: 0; }
+    .bottom-frame {
       position: absolute;
       inset: 0;
-      top: var(--chrome-h);
-    }
-
-    #bottom-scaler {
-      width: 100%;
-      height: 100%;
-      position: relative;
-      overflow: hidden;
-    }
-
-    #iframe-top {
       width: 100%;
       height: 100%;
       border: none;
-      display: block;
-      background: #fff;
+      background: var(--bg);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
     }
-
-    #bottom-scaler iframe {
-      border: none;
-      display: block;
-      background: #fff;
-      position: absolute;
-      top: 0;
-      left: 0;
-      transform-origin: top left;
+    .bottom-frame.active {
+      opacity: 1;
+      pointer-events: auto;
+      z-index: 1;
     }
 
     .loading-overlay {
@@ -186,14 +193,15 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 16px;
+      gap: 12px;
       z-index: 5;
-      transition: opacity 0.4s;
+      transition: opacity 0.3s;
     }
     .loading-overlay.hidden { opacity: 0; pointer-events: none; }
 
     .loader-ring {
-      width: 36px; height: 36px;
+      width: 32px;
+      height: 32px;
       border: 2px solid var(--border);
       border-top-color: var(--accent);
       border-radius: 50%;
@@ -201,31 +209,37 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    .loader-text {
-      font-size: 11px;
-      color: var(--muted);
-      letter-spacing: 0.1em;
+    .loader-text { font-size: 11px; color: var(--muted); }
+
+    #ttg-bar {
+      height: var(--ttg-h);
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.06);
+      position: relative;
+      overflow: hidden;
     }
+    #ttg-bar.hidden { display: none; }
+    #ttg-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      background: var(--ttg-ok);
+      transform-origin: left center;
+      will-change: transform;
+    }
+    #ttg-fill.alert { background: var(--ttg-alert); }
 
     #divider {
       height: var(--divider-h);
       background: var(--border);
       cursor: ns-resize;
-      position: relative;
       flex-shrink: 0;
       z-index: 50;
-      transition: background 0.1s;
-      user-select: none;
     }
-
     #divider:hover, #divider.dragging { background: #2a2f3a; }
-
-    #divider::after {
-      content: '';
-      position: absolute;
-      inset: -5px 0;
-      cursor: ns-resize;
-    }
+    #divider.hidden { display: none; }
 
     #drag-overlay {
       display: none;
@@ -240,51 +254,44 @@
       background: none;
       border: 1px solid var(--border);
       color: var(--muted);
-      font-family: 'DM Mono', monospace;
+      font-family: inherit;
       font-size: 9px;
       padding: 2px 6px;
       border-radius: 2px;
       cursor: pointer;
-      transition: all 0.15s;
-      white-space: nowrap;
     }
-    .snap-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .snap-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(232,255,0,0.07); }
+    .snap-btn:hover, .snap-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .snap-btn.active { background: rgba(232,255,0,0.07); }
 
-    #url-edit-wrap {
-      display: none;
-      align-items: center;
-      gap: 4px;
-    }
+    #url-edit-wrap { display: none; align-items: center; gap: 4px; }
     #url-edit-wrap.visible { display: flex; }
-    #url-prefix {
-      font-size: 10px;
-      color: var(--muted);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
+    #url-prefix { font-size: 10px; color: var(--muted); }
     #url-input {
       background: var(--bg);
       border: 1px solid var(--accent);
       color: var(--accent);
-      font-family: 'DM Mono', monospace;
+      font-family: inherit;
       font-size: 10px;
       padding: 2px 6px;
       border-radius: 2px;
-      outline: none;
       width: 100px;
     }
     #url-confirm {
-      background: none;
       border: 1px solid var(--accent);
+      background: none;
       color: var(--accent);
-      font-family: 'DM Mono', monospace;
+      font-family: inherit;
       font-size: 10px;
       padding: 2px 8px;
       border-radius: 2px;
       cursor: pointer;
-      flex-shrink: 0;
     }
+
+    .archive-ui.hidden { display: none !important; }
+    .archive-panel.hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -303,574 +310,507 @@
   </div>
   <button class="action-btn" data-reload="top">↺</button>
   <button class="action-btn" data-open="top">↗ open</button>
-  <div class="divider-v"></div>
-  <span class="badge badge-archive" id="archive-badge">ARCHIVE</span>
-  <button class="action-btn" data-reload="bottom">↺</button>
-  <button class="action-btn" data-open="bottom">↗ open</button>
+  <div class="divider-v archive-ui" id="archive-ui-sep"></div>
+  <span class="badge badge-archive archive-ui" id="archive-badge">ARCHIVE</span>
+  <button class="action-btn archive-ui" data-reload="bottom">↺</button>
+  <button class="action-btn archive-ui" data-open="bottom">↗ open</button>
   <div class="sep"></div>
-  <div class="snap-bar">
-    <button class="snap-btn" id="snap-50" data-snap="50">50/50</button>
-    <button class="snap-btn" id="snap-55" data-snap="55">55/45</button>
-    <button class="snap-btn active" id="snap-60" data-snap="60">60/40</button>
-    <button class="snap-btn" id="snap-65" data-snap="65">65/35</button>
-    <button class="snap-btn" id="snap-70" data-snap="70">70/30</button>
+  <div class="snap-bar" id="snap-bar">
+    <button class="snap-btn" data-snap="50">50/50</button>
+    <button class="snap-btn" data-snap="55">55/45</button>
+    <button class="snap-btn active" data-snap="60">60/40</button>
+    <button class="snap-btn" data-snap="65">65/35</button>
+    <button class="snap-btn" data-snap="70">70/30</button>
   </div>
 </div>
 
 <div id="container">
-
   <div class="panel" id="panel-top">
-    <div class="top-inner" style="height:100%;display:flex;">
-      <div class="top-left" style="position:relative;flex:0 0 calc(70% - 3px);min-width:160px;">
+    <div class="top-inner">
+      <div class="top-left">
         <div class="loading-overlay" id="load-top">
           <div class="loader-ring"></div>
           <span class="loader-text">Loading...</span>
         </div>
-        <iframe id="iframe-top"
-                onload="frameLoaded('top')"
-                title="Chronomoto Live"
-                style="width:100%;height:100%;border:none;display:block;background:#fff;"></iframe>
+        <iframe id="iframe-top" title="Chronomoto Live"></iframe>
       </div>
-
-      <div id="top-divider" title="Drag to resize" style="width:8px;cursor:col-resize;background:var(--border);"></div>
-
-      <div class="top-right" style="flex:1;min-width:120px;display:flex;align-items:center;justify-content:center;background:var(--surface);">
-        <canvas id="clock-canvas" style="width:100%;height:100%;max-width:420px;max-height:420px;display:block;"></canvas>
+      <div id="top-divider" title="Drag to resize"></div>
+      <div class="top-right">
+        <canvas id="clock-canvas"></canvas>
       </div>
     </div>
   </div>
 
+  <div id="ttg-bar"><div id="ttg-fill"></div></div>
+
   <div id="divider" title="Drag to resize"></div>
 
-  <div class="panel" id="panel-bottom">
-    <div class="frame-wrap" style="top:0">
+  <div class="panel archive-panel" id="panel-bottom">
+    <div class="frame-wrap">
       <div class="loading-overlay" id="load-bottom">
         <div class="loader-ring" style="border-top-color:var(--accent2)"></div>
         <span class="loader-text">Loading...</span>
       </div>
-      <div id="bottom-scaler">
-        <iframe id="iframe-bottom"
-                onload="frameLoaded('bottom')"
-                title="Chronomoto Archive"></iframe>
+      <div id="bottom-buffer">
+        <iframe id="iframe-bottom-a" class="bottom-frame active" title="Chronomoto Archive A"></iframe>
+        <iframe id="iframe-bottom-b" class="bottom-frame" title="Chronomoto Archive B"></iframe>
       </div>
     </div>
   </div>
-
 </div>
 
 <div id="drag-overlay"></div>
 
 <script src="config.js"></script>
 <script>
-  /* ── CONFIG (defaults; overridden by split-view/config.js on Pi) ── */
+(function () {
+  'use strict';
+
   const CFG = Object.assign({
     topPath: 'channel1/',
     bottomUrl: 'https://live.chronomoto.com/archive',
     archiveTitle: 'ARCHIVE',
     defaultSplit: 60,
-    refreshMs: 60000, // default 1 minute
+    clockEnabled: true,
+    enableBottomArchive: true,
   }, window.CHRONOMOTO_SPLIT_CONFIG || {});
 
-  const BASE_URL      = 'https://live.chronomoto.com/';
-  const BOTTOM_URL    = CFG.bottomUrl;
-  const DEFAULT_SPLIT = CFG.defaultSplit;
-  const ARCHIVE_REFRESH_MS = Number(CFG.refreshMs) || 300000;
-  const CLOCK_ENABLED = Boolean(CFG.clockEnabled);
-  /* ───────────────────────────────────────────────────────────────── */
+  const BASE = 'https://live.chronomoto.com/';
+  const BOTTOM_URL = CFG.bottomUrl;
+  const ARCHIVE_ON = CFG.enableBottomArchive !== false;
+  const CLOCK_ON = CFG.clockEnabled !== false;
 
-  // Current top path (e.g. "channel1/")
   let currentTopPath = CFG.topPath || 'channel1/';
+  let topPercent = CFG.defaultSplit;
+  let topRightPct = 30;
+  let maxTtgSec = 0;
+  let lastFlag = '';
+  let archiveRefreshTimer = null;
 
-  function getTopUrl(path) { return BASE_URL + (path || currentTopPath); }
+  const $ = id => document.getElementById(id);
+  const iframeTop = $('iframe-top');
+  const panelTop = $('panel-top');
+  const panelBottom = $('panel-bottom');
+  const divider = $('divider');
+  const ttgBar = $('ttg-bar');
+  const ttgFill = $('ttg-fill');
+  const container = $('container');
+  const dragOverlay = $('drag-overlay');
+  const topInner = document.querySelector('.top-inner');
+  const topLeft = document.querySelector('.top-left');
+  const topRight = document.querySelector('.top-right');
+  const topDivider = $('top-divider');
+  const loadTop = $('load-top');
+  const loadBottom = $('load-bottom');
 
-  function setTopPath(path, skipAutoSwitch) {
-    currentTopPath = path;
-    const fullUrl = getTopUrl(path);
-    document.getElementById('iframe-top').src = fullUrl;
-    document.getElementById('url-top').textContent = path;
-    if (!skipAutoSwitch) startNoEventCheck(path);
+  const bottomFrames = [$('iframe-bottom-a'), $('iframe-bottom-b')];
+  let bottomActive = 0;
+
+  function getTopUrl(path) {
+    return BASE + (path || currentTopPath);
   }
 
-  // ── "No active event" auto-channel switcher ──────────────────────
-  const NO_EVENT_TEXT = "There's no active event now";
-  let noEventCheckTimer = null;
-
-  function startNoEventCheck(path) {
-    clearTimeout(noEventCheckTimer);
-    // Wait for iframe to load before checking
-    noEventCheckTimer = setTimeout(() => checkForNoEvent(path), 5000);
+  function activeBottomFrame() {
+    return bottomFrames[bottomActive];
   }
 
-  function checkForNoEvent(path) {
-    const iframe = document.getElementById('iframe-top');
-    let text = '';
-    try { text = iframe.contentDocument && iframe.contentDocument.body ? iframe.contentDocument.body.innerText : ''; } catch(e) {}
-
-    if (text.includes(NO_EVENT_TEXT)) {
-      if (path !== 'channel2/') {
-        // Try channel2
-        setTopPath('channel2/');
-        // After load, if channel2 also has no event, fall back to channel1
-        noEventCheckTimer = setTimeout(() => {
-          let t2 = '';
-          try { t2 = document.getElementById('iframe-top').contentDocument.body.innerText; } catch(e) {}
-          if (t2.includes(NO_EVENT_TEXT)) {
-            setTopPath('channel1/', true); // fall back, skip further auto-switch
-          }
-        }, 6000);
-      }
-      // If already on channel2 and no event, just stay / fall back is handled above
-    }
-  }
-  // ─────────────────────────────────────────────────────────────────
-
-  // ── Editable URL path ────────────────────────────────────────────
-  const editBtn   = document.getElementById('btn-edit-url');
-  const editWrap  = document.getElementById('url-edit-wrap');
-  const urlInput  = document.getElementById('url-input');
-  const urlConfirm = document.getElementById('url-confirm');
-  const urlTopLabel = document.getElementById('url-top');
-
-  function openUrlEditor() {
-    urlInput.value = currentTopPath;
-    editWrap.classList.add('visible');
-    urlTopLabel.style.display = 'none';
-    editBtn.style.display = 'none';
-    urlInput.focus();
-    urlInput.select();
+  function inactiveBottomFrame() {
+    return bottomFrames[1 - bottomActive];
   }
 
-  function commitUrlEdit() {
-    const raw = urlInput.value.trim().replace(/^\/+/, '');
-    const path = raw ? (raw.endsWith('/') ? raw : raw + '/') : 'channel1/';
-    editWrap.classList.remove('visible');
-    urlTopLabel.style.display = '';
-    editBtn.style.display = '';
-    setTopPath(path);
+  function hideLoad(which) {
+    const el = which === 'top' ? loadTop : loadBottom;
+    if (el) el.classList.add('hidden');
   }
 
-  editBtn.addEventListener('click', openUrlEditor);
-  urlConfirm.addEventListener('click', commitUrlEdit);
-  urlInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') commitUrlEdit();
-    if (e.key === 'Escape') {
-      editWrap.classList.remove('visible');
-      urlTopLabel.style.display = '';
-      editBtn.style.display = '';
-    }
-  });
-  // ─────────────────────────────────────────────────────────────────
-
-  const archiveBadge = document.getElementById('archive-badge');
-  if (archiveBadge && CFG.archiveTitle) archiveBadge.textContent = CFG.archiveTitle;
-
-  // Init top iframe via setTopPath (triggers no-event check after load)
-  setTopPath(currentTopPath);
-  document.getElementById('iframe-bottom').src = BOTTOM_URL;
-  document.getElementById('url-top').textContent = currentTopPath;
-
-  // Kick off no-event check when top iframe finishes loading
-  document.getElementById('iframe-top').addEventListener('load', () => {
-    startNoEventCheck(currentTopPath);
-  }, { once: false });
-
-  const TOP_URL = getTopUrl(); // kept for open-external reference
-
-  document.querySelectorAll('[data-open]').forEach(btn => {
-    btn.addEventListener('click', () => openExternal(btn.dataset.open === 'top' ? getTopUrl() : BOTTOM_URL));
-  });
-  document.querySelectorAll('[data-reload]').forEach(btn => {
-    btn.addEventListener('click', () => reloadFrame(btn.dataset.reload));
-  });
-  document.querySelectorAll('[data-snap]').forEach(btn => {
-    btn.addEventListener('click', () => snap(+btn.dataset.snap));
-  });
-
-  const container    = document.getElementById('container');
-  const divider      = document.getElementById('divider');
-  const topDivider   = document.getElementById('top-divider');
-  const panelTop     = document.getElementById('panel-top');
-  const panelBottom  = document.getElementById('panel-bottom');
-  const dragOverlay  = document.getElementById('drag-overlay');
-  const iframeBottom = document.getElementById('iframe-bottom');
-  const topInner     = document.querySelector('.top-inner');
-  const topLeft      = document.querySelector('.top-left');
-  const topRight     = document.querySelector('.top-right');
-
-  let topPercent = DEFAULT_SPLIT;
-  let isDragging = false;
-  let startY = 0;
-  let startTopH = 0;
-  let isTopDragging = false;
-  let startX = 0;
-  let startLeftW = 0;
-  let topRightPercent = 30; // default percent width for right panel
-
-  function scaleBottomIframe() {
-    const panelH = panelBottom.getBoundingClientRect().height;
-    const availH = panelH - 36;
-    if (availH <= 0) return;
-
-    iframeBottom.style.width  = '100%';
-    iframeBottom.style.height = availH + 'px';
-    iframeBottom.style.transform = 'none';
+  function applyArchiveVisibility() {
+    document.querySelectorAll('.archive-ui').forEach(el => {
+      el.classList.toggle('hidden', !ARCHIVE_ON);
+    });
+    panelBottom.classList.toggle('hidden', !ARCHIVE_ON);
+    divider.classList.toggle('hidden', !ARCHIVE_ON);
+    ttgBar.classList.toggle('hidden', !ARCHIVE_ON);
+    $('snap-bar').classList.toggle('hidden', !ARCHIVE_ON);
+    panelTop.classList.toggle('full-height', !ARCHIVE_ON);
+    panelTop.style.flex = ARCHIVE_ON ? '' : '1 1 0';
   }
 
   function applyLayout(pct) {
     topPercent = Math.min(85, Math.max(15, pct));
-    panelTop.style.flex = '0 0 calc(' + topPercent + '% - 3px)';
-    updateSnapButtons();
-    requestAnimationFrame(scaleBottomIframe);
-  }
-
-  function applyTopInnerLayout(rightPct) {
-    rightPct = Math.min(85, Math.max(10, rightPct));
-    topRightPercent = rightPct;
-    // set left as (100 - rightPct)
-    const leftPct = 100 - rightPct;
-    topLeft.style.flex = '0 0 calc(' + leftPct + '% - 4px)';
-    // show percentage briefly in topbar while dragging (handled in drag events)
-  }
-
-  function snap(top) {
-    applyLayout(top);
-  }
-
-  function updateSnapButtons() {
-    [50,55,60,65,70].forEach(v => {
-      const btn = document.getElementById('snap-' + v);
-      if (btn) btn.classList.toggle('active', Math.round(topPercent) === v);
+    if (ARCHIVE_ON) {
+      panelTop.style.flex = '0 0 calc(' + topPercent + '% - 3px)';
+      panelTop.classList.remove('full-height');
+    }
+    document.querySelectorAll('[data-snap]').forEach(btn => {
+      btn.classList.toggle('active', +btn.dataset.snap === Math.round(topPercent));
     });
   }
 
-  divider.addEventListener('mousedown', startDrag);
-  divider.addEventListener('touchstart', startDrag, { passive: false });
-  if (topDivider) {
-    topDivider.addEventListener('mousedown', startTopDrag);
-    topDivider.addEventListener('touchstart', startTopDrag, { passive: false });
+  function applyTopSplit(rightPct) {
+    topRightPct = Math.min(85, Math.max(10, rightPct));
+    if (!CLOCK_ON) return;
+    const leftPct = 100 - topRightPct;
+    topLeft.style.flex = '0 0 calc(' + leftPct + '% - 4px)';
   }
 
-  function startDrag(e) {
-    e.preventDefault();
-    isDragging = true;
-    divider.classList.add('dragging');
-    dragOverlay.style.display = 'block';
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    startY    = clientY;
-    startTopH = panelTop.getBoundingClientRect().height;
-    document.addEventListener('mousemove', onDrag);
-    document.addEventListener('mouseup',   stopDrag);
-    document.addEventListener('touchmove', onDrag, { passive: false });
-    document.addEventListener('touchend',  stopDrag);
-    document.addEventListener('touchmove', onDrag, { passive: false });
-    document.addEventListener('touchend',  stopDrag);
-  }
-
-  // Top horizontal splitter (left/right) drag handlers
-  function startTopDrag(e) {
-    e.preventDefault();
-    isTopDragging = true;
-    topDivider.classList.add('dragging');
-    dragOverlay.style.display = 'block';
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    startX = clientX;
-    startLeftW = topLeft.getBoundingClientRect().width;
-    document.addEventListener('mousemove', onTopDrag);
-    document.addEventListener('mouseup', stopTopDrag);
-    document.addEventListener('touchmove', onTopDrag, { passive: false });
-    document.addEventListener('touchend',  stopTopDrag);
-    showTopDragIndicator();
-  }
-
-  function onTopDrag(e) {
-    if (!isTopDragging) return;
-    e.preventDefault();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const delta = clientX - startX;
-    const totalW = topInner.getBoundingClientRect().width;
-    const newLeft = Math.max(80, startLeftW + delta);
-    const rightPct = Math.round(((totalW - newLeft) / totalW) * 100);
-    applyTopInnerLayout(rightPct);
-    updateTopDragIndicator(rightPct);
-  }
-
-  function stopTopDrag() {
-    if (!isTopDragging) return;
-    isTopDragging = false;
-    topDivider.classList.remove('dragging');
-    dragOverlay.style.display = 'none';
-    document.removeEventListener('mousemove', onTopDrag);
-    document.removeEventListener('mouseup', stopTopDrag);
-    document.removeEventListener('touchmove', onTopDrag);
-    document.removeEventListener('touchend',  stopTopDrag);
-    hideTopDragIndicator();
-  }
-
-  // Drag indicator element for top split
-  const topDragIndicator = document.createElement('div');
-  topDragIndicator.id = 'top-drag-indicator';
-  Object.assign(topDragIndicator.style, {
-    position: 'fixed', zIndex: 99999, padding: '6px 8px', borderRadius: '4px',
-    background: 'rgba(0,0,0,0.7)', color: 'white', fontSize: '13px', pointerEvents: 'none', display: 'none'
-  });
-  document.body.appendChild(topDragIndicator);
-  function showTopDragIndicator() { topDragIndicator.style.display = 'block'; }
-  function hideTopDragIndicator() { topDragIndicator.style.display = 'none'; }
-  function updateTopDragIndicator(pct) {
-    topDragIndicator.textContent = 'Right: ' + pct + '%';
-    const r = topInner.getBoundingClientRect();
-    topDragIndicator.style.left = (r.right - 140) + 'px';
-    topDragIndicator.style.top = (r.top + 8) + 'px';
-  }
-
-  function onDrag(e) {
-    if (!isDragging) return;
-    e.preventDefault();
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const delta   = clientY - startY;
-    const totalH  = container.getBoundingClientRect().height - 6;
-    const pct     = ((startTopH + delta) / totalH) * 100;
-    applyLayout(pct);
-  }
-
-  function stopDrag() {
-    isDragging = false;
-    divider.classList.remove('dragging');
-    dragOverlay.style.display = 'none';
-    document.removeEventListener('mousemove', onDrag);
-    document.removeEventListener('mouseup',   stopDrag);
-    document.removeEventListener('touchmove', onDrag);
-    document.removeEventListener('touchend',  stopDrag);
-  }
-
-  function frameLoaded(which) {
-    const el = document.getElementById('load-' + which);
-    if (el) el.classList.add('hidden');
-
-    if (which === 'bottom') {
-      try {
-        iframeBottom.contentWindow.scrollTo(0, 0);
-      } catch(e) {}
-      scaleBottomIframe();
+  function setupClock() {
+    if (!CLOCK_ON) {
+      topDivider.style.display = 'none';
+      topRight.style.display = 'none';
+      topLeft.style.flex = '1';
+      return;
     }
+    const canvas = $('clock-canvas');
+    let ctx = null;
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(120, rect.width * dpr);
+      canvas.height = Math.max(120, rect.height * dpr);
+      canvas.style.width = rect.width + 'px';
+      canvas.style.height = rect.height + 'px';
+      ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function draw() {
+      if (!ctx) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = Math.min(w, h) / 2 * 0.9;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = '#c8cdd6';
+      for (let i = 0; i < 60; i++) {
+        const ang = (i / 60) * Math.PI * 2;
+        const inner = (i % 5 === 0) ? r * 0.78 : r * 0.86;
+        const outer = r * 0.95;
+        ctx.lineWidth = (i % 5 === 0) ? 2.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+        ctx.lineTo(cx + Math.cos(ang) * outer, cy + Math.sin(ang) * outer);
+        ctx.stroke();
+      }
+      const now = new Date();
+      const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+      const min = now.getMinutes() + sec / 60;
+      const hr = (now.getHours() % 12) + min / 60;
+      const hourAng = (hr / 12) * Math.PI * 2 - Math.PI / 2;
+      const minAng = (min / 60) * Math.PI * 2 - Math.PI / 2;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(4, r * 0.07);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(hourAng) * r * 0.5, cy + Math.sin(hourAng) * r * 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = '#e8ff00';
+      ctx.lineWidth = Math.max(3, r * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(minAng) * r * 0.72, cy + Math.sin(minAng) * r * 0.72);
+      ctx.stroke();
+      ctx.fillStyle = '#ff4d00';
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(3, r * 0.03), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function tick() {
+      resize();
+      draw();
+      requestAnimationFrame(tick);
+    }
+    new ResizeObserver(resize).observe(topRight);
+    requestAnimationFrame(tick);
+  }
+
+  function readTopIframeText() {
+    try {
+      return iframeTop.contentDocument && iframeTop.contentDocument.body
+        ? iframeTop.contentDocument.body.innerText
+        : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function parseTimeToGo(text) {
+    const patterns = [
+      /Time\s*to\s*go\s*:?\s*(\d+)\s*:\s*(\d{1,2})/i,
+      /Ttg\s*:?\s*(\d+)\s*:\s*(\d{1,2})/i,
+      /Time\s*to\s*go\s*:?\s*(\d+)\s*s/i,
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (!m) continue;
+      if (m.length >= 3) return (+m[1]) * 60 + (+m[2]);
+      return +m[1];
+    }
+    return null;
+  }
+
+  function updateTtgBar() {
+    const sec = parseTimeToGo(readTopIframeText());
+    if (sec === null) {
+      ttgFill.style.transform = 'scaleX(0)';
+      ttgFill.classList.add('alert');
+      return;
+    }
+    if (sec > maxTtgSec) maxTtgSec = sec;
+    const ratio = maxTtgSec > 0 ? Math.min(1, sec / maxTtgSec) : 0;
+    ttgFill.style.transform = 'scaleX(' + ratio + ')';
+    ttgFill.classList.toggle('alert', sec <= 0);
+  }
+
+  function parseFlagStatus(text) {
+    const m = text.match(/Flag\s+status\s*:\s*([^\n\r]+)/i);
+    return m ? m[1].trim() : '';
+  }
+
+  function scheduleArchiveRefreshOnce() {
+    if (!ARCHIVE_ON || archiveRefreshTimer) return;
+    archiveRefreshTimer = setTimeout(() => {
+      archiveRefreshTimer = null;
+      silentReloadBottom();
+    }, 5000);
+  }
+
+  function checkFinishedFlag() {
+    const flag = parseFlagStatus(readTopIframeText());
+    const finished = flag.toLowerCase().includes('finished');
+    const wasFinished = lastFlag.toLowerCase().includes('finished');
+    if (finished && !wasFinished) scheduleArchiveRefreshOnce();
+    if (!finished && wasFinished) maxTtgSec = 0;
+    lastFlag = flag;
+  }
+
+  function silentReloadBottom() {
+    if (!ARCHIVE_ON) return;
+    const src = BOTTOM_URL;
+    const next = inactiveBottomFrame();
+    const onReady = () => {
+      next.removeEventListener('load', onReady);
+      bottomFrames[bottomActive].classList.remove('active');
+      next.classList.add('active');
+      bottomActive = 1 - bottomActive;
+      try { next.contentWindow.scrollTo(0, 0); } catch (_) {}
+    };
+    next.addEventListener('load', onReady);
+    next.src = src;
+  }
+
+  function initBottomFrames() {
+    if (!ARCHIVE_ON) return;
+    activeBottomFrame().src = BOTTOM_URL;
+    inactiveBottomFrame().src = 'about:blank';
+    activeBottomFrame().addEventListener('load', () => {
+      hideLoad('bottom');
+      try { activeBottomFrame().contentWindow.scrollTo(0, 0); } catch (_) {}
+    }, { once: true });
   }
 
   function reloadFrame(which) {
-    const iframe = document.getElementById('iframe-' + which);
-    const overlay = document.getElementById('load-' + which);
-    if (!iframe) return;
-
-    // Load the new URL in a hidden iframe, then swap it into the DOM
-    // once it's fully loaded — prevents visible white/404 flash.
-    try {
-      const src = iframe.src;
-      const hidden = document.createElement('iframe');
-      // keep hidden iframe in the DOM but invisible while it loads
-      hidden.style.display = 'block';
-      hidden.style.visibility = 'hidden';
-      hidden.style.position = 'absolute';
-      hidden.style.left = '-9999px';
-      hidden.style.top = '0';
-      hidden.width = iframe.width || '100%';
-      hidden.height = iframe.height || iframe.style.height || '100%';
-      hidden.setAttribute('title', iframe.getAttribute('title') || '');
-      hidden.src = src;
-
-      // Immediately show a dark placeholder in the visible iframe to mask white flash
-      try {
-        const darkHtml = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#0b0d14"></body></html>';
-        const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(darkHtml);
-        // only set placeholder for bottom iframe to preserve top live view
-        if (which === 'bottom') {
-          try { iframe.src = dataUrl; } catch (_) {}
-        }
-      } catch (_) {}
-
-      let swapped = false;
-      hidden.addEventListener('load', () => {
-        if (swapped) return;
-        swapped = true;
-        try {
-          // Preserve id on the visible iframe by swapping nodes
-          const parent = iframe.parentNode;
-          if (!parent) return;
-          // Insert hidden where the visible iframe is, then remove visible
-          parent.insertBefore(hidden, iframe);
-          parent.removeChild(iframe);
-          // Make sure the new iframe uses the expected id and onload handler
-          hidden.id = 'iframe-' + which;
-          hidden.onload = () => frameLoaded(which);
-          // Make the swapped iframe visible and sized like the original
-          hidden.style.display = 'block';
-          hidden.style.visibility = 'visible';
-          hidden.style.position = '';
-          hidden.style.left = '';
-          hidden.style.top = '';
-          hidden.style.width = '100%';
-          hidden.style.height = iframe.style.height || iframe.getAttribute('height') || '100%';
-          hidden.style.transform = 'none';
-          // Attempt to scale if needed
-          try { scaleBottomIframe(); } catch (_) {}
-          // If there is a load overlay, hide it now
-          const loadEl = document.getElementById('load-' + which);
-          if (loadEl) loadEl.classList.add('hidden');
-        } catch (sw) {
-          // If swap fails, just ensure the hidden iframe is removed
-          try { hidden.remove(); } catch (_) {}
-        }
-      }, { once: true });
-
-      // Append hidden iframe next to the visible one so network begins
-      iframe.parentNode.appendChild(hidden);
-    } catch (e) {
-      // Fallback to previous behaviour: try reload then reassign src
-      try {
-        iframe.contentWindow.location.reload();
-      } catch (e2) {
-        const src = iframe.src;
-        iframe.src = src;
-      }
+    if (which === 'top') {
+      loadTop.classList.remove('hidden');
+      iframeTop.src = getTopUrl();
+      return;
+    }
+    if (which === 'bottom' && ARCHIVE_ON) {
+      loadBottom.classList.remove('hidden');
+      silentReloadBottom();
     }
   }
 
-  function openExternal(url) { window.open(url, '_blank'); }
+  function setTopPath(path, skipAuto) {
+    currentTopPath = path;
+    $('url-top').textContent = path;
+    loadTop.classList.remove('hidden');
+    iframeTop.src = getTopUrl(path);
+    if (!skipAuto) startNoEventCheck(path);
+  }
 
-  if (window.ResizeObserver) {
-    new ResizeObserver(scaleBottomIframe).observe(panelBottom);
-    // observe clock canvas container only when clock is enabled
-    if (CLOCK_ENABLED) {
-      const clockCanvas = document.getElementById('clock-canvas');
-      if (clockCanvas) new ResizeObserver(resizeClockCanvas).observe(document.querySelector('.top-right'));
+  const NO_EVENT = "There's no active event now";
+  let noEventTimer = null;
+
+  function startNoEventCheck(path) {
+    clearTimeout(noEventTimer);
+    noEventTimer = setTimeout(() => checkNoEvent(path), 5000);
+  }
+
+  function checkNoEvent(path) {
+    if (!readTopIframeText().includes(NO_EVENT)) return;
+    if (path !== 'channel2/') {
+      setTopPath('channel2/');
+      noEventTimer = setTimeout(() => {
+        if (readTopIframeText().includes(NO_EVENT)) setTopPath('channel1/', true);
+      }, 6000);
     }
   }
 
-  applyLayout(DEFAULT_SPLIT);
-  // No periodic auto-refresh for the bottom iframe — reload only when an archive
-  // save event is received from the archive/top frame. This prevents flashing.
-  applyLayout(DEFAULT_SPLIT);
+  function openUrlEditor() {
+    $('url-input').value = currentTopPath;
+    $('url-edit-wrap').classList.add('visible');
+    $('url-top').style.display = 'none';
+    $('btn-edit-url').style.display = 'none';
+    $('url-input').focus();
+  }
 
-  // Archive refresh progress bar and periodic refresher driven by `ARCHIVE_REFRESH_MS`.
-  (function enableArchiveRefreshBar() {
-    const ms = ARCHIVE_REFRESH_MS;
-    const wrap = document.createElement('div');
-    const fill = document.createElement('div');
-    wrap.id = 'archive-refresh-wrap';
-    fill.id = 'archive-refresh-fill';
-    Object.assign(wrap.style, {
-      position: 'fixed', left: '0', right: '0', bottom: '0', height: '4px',
-      background: 'rgba(255,255,255,0.04)', zIndex: 2147483640, pointerEvents: 'none'
+  function commitUrlEdit() {
+    const raw = $('url-input').value.trim().replace(/^\/+/, '');
+    const path = raw ? (raw.endsWith('/') ? raw : raw + '/') : 'channel1/';
+    $('url-edit-wrap').classList.remove('visible');
+    $('url-top').style.display = '';
+    $('btn-edit-url').style.display = '';
+    setTopPath(path);
+  }
+
+  $('btn-edit-url').addEventListener('click', openUrlEditor);
+  $('url-confirm').addEventListener('click', commitUrlEdit);
+  $('url-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') commitUrlEdit();
+    if (e.key === 'Escape') {
+      $('url-edit-wrap').classList.remove('visible');
+      $('url-top').style.display = '';
+      $('btn-edit-url').style.display = '';
+    }
+  });
+
+  if (ARCHIVE_ON && CFG.archiveTitle) $('archive-badge').textContent = CFG.archiveTitle;
+
+  document.querySelectorAll('[data-open]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.open === 'bottom' && !ARCHIVE_ON) return;
+      const url = btn.dataset.open === 'top' ? getTopUrl() : BOTTOM_URL;
+      window.open(url, '_blank');
     });
-    Object.assign(fill.style, {
-      height: '100%', width: '0%', background: 'linear-gradient(90deg,var(--accent2),var(--accent))',
-      transition: 'width 0.2s linear'
+  });
+  document.querySelectorAll('[data-reload]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.reload === 'bottom' && !ARCHIVE_ON) return;
+      reloadFrame(btn.dataset.reload);
     });
-    wrap.appendChild(fill);
-    document.body.appendChild(wrap);
-
-    let start = Date.now();
-    let rafId = null;
-    function update() {
-      const elapsed = Date.now() - start;
-      const pct = Math.min(1, Math.max(0, elapsed / ms));
-      fill.style.width = (pct * 100) + '%';
-      if (pct >= 1) {
-        // time to refresh
-        try { reloadFrame('bottom'); } catch (e) {}
-        start = Date.now();
-      }
-      rafId = requestAnimationFrame(update);
-    }
-    // reset timer when user manually reloads bottom
-    document.querySelectorAll('[data-reload]').forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        if (btn.dataset.reload === 'bottom') start = Date.now();
-      });
+  });
+  if (ARCHIVE_ON) {
+    document.querySelectorAll('[data-snap]').forEach(btn => {
+      btn.addEventListener('click', () => applyLayout(+btn.dataset.snap));
     });
-
-    // start animation
-    start = Date.now();
-    update();
-
-    // expose a simple reset function for other code
-    window.__chronomoto_resetArchiveTimer = function() { start = Date.now(); };
-  })();
-
-  // initialize top inner layout
-  if (CLOCK_ENABLED) {
-    applyTopInnerLayout(topRightPercent);
-  } else {
-    // hide right panel and divider when clock disabled
-    if (topDivider) topDivider.style.display = 'none';
-    if (topRight) topRight.style.display = 'none';
-    if (topLeft) topLeft.style.flex = '1';
   }
 
-  // Analog clock implementation
-  const canvas = document.getElementById('clock-canvas');
-  let ctx = null;
-  function resizeClockCanvas() {
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(160, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(160, Math.floor(rect.height * dpr));
-    canvas.style.width = rect.width + 'px';
-    canvas.style.height = rect.height + 'px';
-    ctx = canvas.getContext('2d');
-    if (ctx) ctx.setTransform(dpr,0,0,dpr,0,0);
+  iframeTop.addEventListener('load', () => {
+    hideLoad('top');
+    startNoEventCheck(currentTopPath);
+  });
+
+  let dragV = false;
+  let dragH = false;
+  let startY = 0;
+  let startTopH = 0;
+  let startX = 0;
+  let startLeftW = 0;
+
+  if (ARCHIVE_ON) {
+    divider.addEventListener('mousedown', e => startDragV(e));
+    divider.addEventListener('touchstart', e => startDragV(e), { passive: false });
+  }
+  topDivider.addEventListener('mousedown', e => startDragH(e));
+  topDivider.addEventListener('touchstart', e => startDragH(e), { passive: false });
+
+  function startDragV(e) {
+    if (!ARCHIVE_ON) return;
+    e.preventDefault();
+    dragV = true;
+    divider.classList.add('dragging');
+    dragOverlay.style.display = 'block';
+    dragOverlay.style.cursor = 'ns-resize';
+    startY = e.touches ? e.touches[0].clientY : e.clientY;
+    startTopH = panelTop.getBoundingClientRect().height;
+    bindDragV();
   }
 
-  function drawClock() {
-    if (!ctx) return;
-    const rect = canvas.getBoundingClientRect();
-    const w = rect.width, h = rect.height;
-    const cx = w / 2, cy = h / 2;
-    const r = Math.min(w, h) / 2 * 0.9;
-    // clear
-    ctx.clearRect(0, 0, w, h);
-    // ticks
-    ctx.strokeStyle = '#c8cdd6';
-    for (let i=0;i<60;i++){
-      const ang = (i/60) * Math.PI*2;
-      const inner = (i%5===0) ? r*0.78 : r*0.86;
-      const outer = r*0.95;
-      const x1 = cx + Math.cos(ang)*inner;
-      const y1 = cy + Math.sin(ang)*inner;
-      const x2 = cx + Math.cos(ang)*outer;
-      const y2 = cy + Math.sin(ang)*outer;
-      ctx.lineWidth = (i%5===0)?3:1.5;
-      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
-    }
-    // numbers
-    ctx.fillStyle = 'white'; ctx.font = (r*0.22)+'px Barlow Condensed, sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText('12', cx, cy - r*0.55);
-    ctx.fillText('3', cx + r*0.55, cy);
-    ctx.fillText('6', cx, cy + r*0.55);
-    ctx.fillText('9', cx - r*0.55, cy);
-    // hands
-    const now = new Date();
-    const sec = now.getSeconds() + now.getMilliseconds()/1000;
-    const min = now.getMinutes() + sec/60;
-    const hr = (now.getHours()%12) + min/60;
-    const hourAng = (hr/12) * Math.PI*2 - Math.PI/2;
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(6, r*0.08); ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx + Math.cos(hourAng)*r*0.5, cy + Math.sin(hourAng)*r*0.5); ctx.stroke();
-    const minAng = (min/60) * Math.PI*2 - Math.PI/2;
-    ctx.strokeStyle = '#e8ff00'; ctx.lineWidth = Math.max(4, r*0.06);
-    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx + Math.cos(minAng)*r*0.72, cy + Math.sin(minAng)*r*0.72); ctx.stroke();
-    // center pin
-    ctx.fillStyle = '#ff4d00'; ctx.beginPath(); ctx.arc(cx,cy, Math.max(4, r*0.03), 0, Math.PI*2); ctx.fill();
+  function startDragH(e) {
+    if (!CLOCK_ON) return;
+    e.preventDefault();
+    dragH = true;
+    dragOverlay.style.display = 'block';
+    dragOverlay.style.cursor = 'col-resize';
+    startX = e.touches ? e.touches[0].clientX : e.clientX;
+    startLeftW = topLeft.getBoundingClientRect().width;
+    bindDragH();
   }
 
-  function tickClock() {
-    if (!CLOCK_ENABLED) return;
-    try { resizeClockCanvas(); drawClock(); } catch (e) {}
-    requestAnimationFrame(tickClock);
+  function onDragV(e) {
+    if (!dragV) return;
+    e.preventDefault();
+    const y = e.touches ? e.touches[0].clientY : e.clientY;
+    const totalH = container.getBoundingClientRect().height - 6;
+    applyLayout(((startTopH + (y - startY)) / totalH) * 100);
   }
-  if (CLOCK_ENABLED) {
-    resizeClockCanvas();
-    requestAnimationFrame(tickClock);
+
+  function onDragH(e) {
+    if (!dragH) return;
+    e.preventDefault();
+    const x = e.touches ? e.touches[0].clientX : e.clientX;
+    const totalW = topInner.getBoundingClientRect().width;
+    const rightPct = Math.round(((totalW - Math.max(80, startLeftW + (x - startX))) / totalW) * 100);
+    applyTopSplit(rightPct);
   }
+
+  function stopDragV() {
+    dragV = false;
+    divider.classList.remove('dragging');
+    dragOverlay.style.display = 'none';
+    unbindDragV();
+  }
+
+  function stopDragH() {
+    dragH = false;
+    dragOverlay.style.display = 'none';
+    unbindDragH();
+  }
+
+  function bindDragV() {
+    document.addEventListener('mousemove', onDragV);
+    document.addEventListener('mouseup', stopDragV);
+    document.addEventListener('touchmove', onDragV, { passive: false });
+    document.addEventListener('touchend', stopDragV);
+  }
+  function unbindDragV() {
+    document.removeEventListener('mousemove', onDragV);
+    document.removeEventListener('mouseup', stopDragV);
+    document.removeEventListener('touchmove', onDragV);
+    document.removeEventListener('touchend', stopDragV);
+  }
+  function bindDragH() {
+    document.addEventListener('mousemove', onDragH);
+    document.addEventListener('mouseup', stopDragH);
+    document.addEventListener('touchmove', onDragH, { passive: false });
+    document.addEventListener('touchend', stopDragH);
+  }
+  function unbindDragH() {
+    document.removeEventListener('mousemove', onDragH);
+    document.removeEventListener('mouseup', stopDragH);
+    document.removeEventListener('touchmove', onDragH);
+    document.removeEventListener('touchend', stopDragH);
+  }
+
+  applyArchiveVisibility();
+  applyLayout(topPercent);
+  applyTopSplit(topRightPct);
+  setupClock();
+  setTopPath(currentTopPath, true);
+
+  if (ARCHIVE_ON) {
+    initBottomFrames();
+    setInterval(() => {
+      updateTtgBar();
+      checkFinishedFlag();
+    }, 1000);
+  }
+})();
 </script>
 </body>
 </html>

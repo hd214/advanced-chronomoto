@@ -31,10 +31,12 @@ nano chronomoto.conf
 | Variable | Example | Description |
 |----------|---------|-------------|
 | `HIGHLIGHT_NO` | `214` | Rider number highlighted in live timing (empty = off) |
-| `TOP_URL` | `https://live.chronomoto.com/mx/` | Top iframe — live timing |
+| `TOP_URL` | `https://live.chronomoto.com/channel1/` | Live timing URL (path used in split view) |
 | `BOTTOM_URL` | `https://live.chronomoto.com/archive` | Bottom iframe — archive |
 | `ARCHIVE_TITLE` | `ARCHIVE` | Label on the archive badge in the top bar |
 | `DEFAULT_SPLIT` | `60` | Top panel height % (60 = 60/40 split) |
+| `ENABLE_BOTTOM_ARCHIVE` | `1` | Archive panel, top-bar badge/buttons, TTG bar, and refresh (`0` = live only) |
+| `CLOCK_ENABLED` | `1` | Analog clock in top-right (`0` = hide, live iframe full width) |
 
 Or pass variables directly:
 
