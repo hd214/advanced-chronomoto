@@ -21,7 +21,24 @@ The Pi runs **Raspberry Pi OS Lite** with only what the kiosk needs. That's `cag
 
 The kiosk appears on the screen and starts again after every reboot.
 
-Supported boards: Pi 3, 4, 5 and Zero 2 W.
+## Hardware
+
+Any 64-bit Raspberry Pi works. These are the recommended boards:
+
+| Board | RAM | Suitability |
+|-------|-----|-------------|
+| **Raspberry Pi 4** | 2 GB or more | **Recommended minimum**: smooth at 1080p |
+| Raspberry Pi 5 | 2 GB or more | Fastest; best for 4K screens |
+| Raspberry Pi 3 B / 3 B+ | 1 GB | Works; slower page loads |
+| Raspberry Pi Zero 2 W | 512 MB | Lowest; Chromium is tight on memory, 1080p only |
+
+Pi 1, Pi 2 and the original Zero are not supported (32-bit only, too slow for Chromium).
+
+Also needed:
+- A microSD card of 8 GB or more (16 GB recommended).
+- The official power supply.
+- An HDMI screen.
+- Network access to live.chronomoto.com.
 
 ## Settings
 
@@ -34,6 +51,7 @@ sudo systemctl restart chronomoto-kiosk
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `ROTATION` | `0` | Rotate the picture clockwise: `0`, `90`, `180`, `270`. With `90`/`270` (portrait) the clock becomes a strip above the live timing |
 | `TOP_URL` | `https://live.chronomoto.com/channel1/` | Live timing page (a path like `mx/` also works) |
 | `TOP_URL_FALLBACK` | `https://live.chronomoto.com/channel2/` | Shown when the page above has "no active event" for 30 s; alternates until one is live. Empty = off |
 | `HIGHLIGHT_NO` | `214` | Rider number highlighted in the live table (empty = off) |
@@ -43,7 +61,7 @@ sudo systemctl restart chronomoto-kiosk
 | `DEFAULT_SPLIT` | `60` | Live panel height in % |
 | `CLOCK_ENABLED` | `1` | Clock column (`0` = live timing uses the full width) |
 | `CLOCK_STYLE` | `analog` | `analog` or `digital` (seven-segment) |
-| `CLOCK_WIDTH` | `15` | Clock column width in % |
+| `CLOCK_WIDTH` | `15` | Clock size in %: column width (landscape) or strip height (portrait) |
 | `CLOCK_IMAGE` | `logo-214.jpg` | Image below the analog clock: a file in `split-view/`, an absolute path (e.g. `/home/pi/logo.png`) or a URL. Empty = none |
 | `CLOCK_IMAGE_FILTER` | `"invert(1)"` | CSS filter for the image; `none` keeps its colors |
 | `CLOCK_COLOR_BG` | `"#111318"` | Clock background |
@@ -89,7 +107,7 @@ journalctl -u chronomoto-kiosk -f         # logs
   - Waits for the network.
   - Turns the settings into URL parameters for `split-view/index.html`.
   - Starts Chromium in kiosk mode inside cage, with the `userscripts/` folder loaded as an extension (row highlighter and archiver).
-- Saved races are kept in Chromium's local storage on the Pi.
+- Saved races are kept in Chromium's local storage on the Pi. Only the newest 100 are kept; older ones are dropped automatically.
 
 ## Troubleshooting
 

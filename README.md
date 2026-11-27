@@ -13,7 +13,7 @@ Tools for [live.chronomoto.com](https://live.chronomoto.com): row highlighting, 
 
 ## Raspberry Pi kiosk
 
-Flash **Raspberry Pi OS Lite** with SSH enabled, then run on the Pi:
+Use a Raspberry Pi 4 (2 GB) or newer; a Pi 3 or Zero 2 W also works, but slower. Flash **Raspberry Pi OS Lite (64-bit)** with SSH enabled, then run on the Pi:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hd214/advanced-chronomoto/main/raspberry-pi/setup.sh | sudo bash
@@ -84,7 +84,8 @@ All settings are URL parameters, so a configured view is just a bookmark. Exampl
 | `split` | `60` | Live panel height in % |
 | `clock` | `1` | Clock column (`0` = off) |
 | `clockStyle` | `analog` | `analog` or `digital` (seven-segment) |
-| `clockWidth` | `15` | Clock column width in % |
+| `clockWidth` | `15` | Clock size in %: column width, or strip height when rotated to portrait |
+| `rotate` | `0` | Rotate the page clockwise: `0`, `90`, `180`, `270` (90/270 = portrait layout; drag-resizing is off when rotated) |
 | `clockImage` | `logo-214.jpg` | Image below the analog clock (empty = none) |
 | `clockImageFilter` | `invert(1)` | CSS filter for the image (`none` = original colors) |
 | `clockBg`, `clockFace`, `clockHour`, `clockMinute`, `clockSecond` | | Clock colors (URL-encode `#` as `%23`) |
@@ -97,6 +98,7 @@ All settings are URL parameters, so a configured view is just a bookmark. Exampl
 - **Row Highlighter:** a small panel appears top-right on live timing pages. A green dot means the row was found; the row is scrolled into view.
 - **Archiver:** when **Flag status: Finished** appears, the results are saved (once per session, updated while they settle).
   - Browse, download CSV or delete at [live.chronomoto.com/archive](https://live.chronomoto.com/archive).
+  - The newest 100 races are kept; older ones are dropped automatically. Download a CSV of anything you want to keep longer.
   - The archive page updates by itself.
 - **Split View:**
   - The top shows live timing with the clock beside it. The bottom shows the archive.

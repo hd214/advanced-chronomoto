@@ -33,6 +33,7 @@ urlencode() {
 # Add a URL parameter from a conf variable; unset variables keep the page default.
 query="kiosk=1"
 param() { [ -n "${!2+set}" ] && query="$query&$1=$(urlencode "${!2}")"; return 0; }
+param rotate           ROTATION
 param top              TOP_URL
 param fallback         TOP_URL_FALLBACK
 param highlight        HIGHLIGHT_NO

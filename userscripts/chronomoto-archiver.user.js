@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chronomoto Archiver
 // @namespace    https://github.com/hd214/advanced-chronomoto
-// @version      2.7
+// @version      2.8
 // @description  Auto-saves race results when finished; dashboard view + CSV export.
 // @author       hd214
 // @match        https://live.chronomoto.com/*
@@ -30,6 +30,7 @@
   const STORAGE_KEY = 'chronomoto_archives';
   const FILTER_KEY  = 'chronomoto_filter_enabled';
   const POLL_MS     = 2000;         // the live page itself refreshes every 2 s
+  const MAX_RACES   = 100;          // oldest races are dropped (browser storage is ~5 MB)
   const ARCHIVE_URL = 'https://live.chronomoto.com/archive';
   const FRAMED      = window.top !== window;
 
@@ -209,7 +210,7 @@
       tables:     tables,
     };
     archives.unshift(entry);
-    saveArchives(archives);
+    saveArchives(archives.slice(0, MAX_RACES));
     ownEntryId = entry.id;
 
     showToast('✅ Saved: ' + category);

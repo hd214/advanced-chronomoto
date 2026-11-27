@@ -93,7 +93,8 @@
     }
 
     /* ── Panels ── */
-    #main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    /* #main is a size container: cqw/cqh below follow the (possibly rotated) screen */
+    #main { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: size; }
     #top { flex: 0 0 calc(60% - 3px); min-height: 0; display: flex; }
     body.no-archive #top { flex: 1 1 0; }
     .pane { position: relative; flex: 1; min-width: 0; min-height: 0; }
@@ -134,12 +135,12 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 1.7vw .4vw .5vw;
+      padding: 1.7cqw .4cqw .5cqw;
       background: var(--clock-bg);
       overflow: hidden;
     }
     #clock svg { display: block; width: 100%; flex: none; }
-    #clock.digital { justify-content: center; padding: .5vw .4vw; }
+    #clock.digital { justify-content: center; padding: .5cqw .4cqw; }
     #clock.digital svg { flex: 1; min-height: 0; }
     .dial { fill: rgba(0,0,0,.35); stroke: rgba(255,255,255,.12); stroke-width: 3; }
     .mark { stroke: var(--clock-face); stroke-width: 8; stroke-linecap: round; }
@@ -157,11 +158,32 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding-top: 1.5vw;
+      padding-top: 1.5cqw;
     }
     #clock-img img { max-width: 92%; max-height: 100%; object-fit: contain; }
     /* With a filter (default invert), the image's dark background melts into the column */
     #clock-img img.blend { mix-blend-mode: screen; }
+
+    /* ── Screen rotation (rotate=90/180/270) ── */
+    body.rot90, body.rot270 { position: fixed; top: 0; left: 0; width: 100vh; height: 100vw; transform-origin: top left; }
+    body.rot90  { transform: rotate(90deg) translateY(-100%); }
+    body.rot270 { transform: rotate(-90deg) translateX(-100%); }
+    body.rot180 { transform: rotate(180deg); }
+
+    /* Portrait: width is precious (the live table's font follows it), so the clock
+       becomes a strip above the live timing: clock left, image right. */
+    body.portrait #top { flex-direction: column; }
+    body.portrait #clock {
+      order: -2;
+      flex-direction: row;
+      justify-content: center;
+      padding: .8cqh 2cqw;
+    }
+    body.portrait #clock-handle { order: -1; width: auto; height: 6px; }
+    body.portrait #clock svg { width: auto; height: 100%; }
+    body.portrait #clock.digital svg { flex: 1; width: 100%; }
+    body.portrait #clock-img { flex: 0 1 auto; width: auto; height: 100%; padding: 0 0 0 6cqw; }
+    body.portrait #clock-img img { max-width: 100%; height: 100%; }
   </style>
 </head>
 <body>
@@ -237,7 +259,9 @@
     highlight:   str('highlight', ''),
     filter:      str('filter', ''),
     kiosk:       bool('kiosk', false),
+    rotate:      ((Math.round(num('rotate', 0) / 90) * 90) % 360 + 360) % 360,   // 0, 90, 180, 270
   };
+  const PORTRAIT = CFG.rotate === 90 || CFG.rotate === 270;
   if (CFG.fallback) CFG.fallback = toUrl(CFG.fallback);
 
   const CLOCK_COLORS = {
@@ -334,11 +358,14 @@
       b.classList.toggle('active', +b.dataset.snap === Math.round(pct)));
   }
 
+  // Landscape: % of the screen width (column). Portrait: % of the screen height (strip).
   function setClockWidth(pct) {
-    $('clock').style.flexBasis = Math.min(50, Math.max(5, pct)) + '%';
+    pct = Math.min(50, Math.max(5, pct));
+    $('clock').style.flexBasis = PORTRAIT ? 'calc(' + pct + ' * 1cqh)' : pct + '%';
   }
 
   function dragHandle(handle, cursor, onMove) {
+    if (CFG.rotate) return;   // pointer coordinates don't follow the CSS rotation
     const overlay = $('drag-overlay');   // keeps the iframes from swallowing pointer events
     handle.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -423,13 +450,19 @@
       '</g>';
     const pair = (x, y, scale, color) => digit(x, y, scale, color) + digit(x + (SEG_W + 12) * scale, y, scale, color);
 
-    // Stacked HH / MM / SS to fill the tall, narrow column
-    box.innerHTML =
-      '<svg viewBox="-4 -4 140 312"><g transform="skewX(-5) translate(8 0)">' +
-        pair(0, 0, 1, '--clock-hour') +
-        pair(0, 118, 1, '--clock-minute') +
-        pair(33, 240, 0.5, '--clock-second') +
-      '</g></svg>';
+    // Landscape: stacked HH / MM / SS for the tall column. Portrait: one row for the strip.
+    box.innerHTML = PORTRAIT
+      ? '<svg viewBox="-4 -4 384 108"><g transform="skewX(-5) translate(8 0)">' +
+          pair(0, 0, 1, '--clock-hour') +
+          '<circle class="pin" cx="146" cy="32" r="6"/><circle class="pin" cx="140" cy="68" r="6"/>' +
+          pair(158, 0, 1, '--clock-minute') +
+          pair(306, 50, 0.5, '--clock-second') +
+        '</g></svg>'
+      : '<svg viewBox="-4 -4 140 312"><g transform="skewX(-5) translate(8 0)">' +
+          pair(0, 0, 1, '--clock-hour') +
+          pair(0, 118, 1, '--clock-minute') +
+          pair(33, 240, 0.5, '--clock-second') +
+        '</g></svg>';
 
     const digits = [...box.querySelectorAll('.digit')];
     const show = (el, n) => el.querySelectorAll('.seg').forEach(p =>
@@ -497,6 +530,8 @@
 
   // ── Start ──────────────────────────────────────────────────────────────────
   document.body.classList.toggle('kiosk', CFG.kiosk);
+  if (CFG.rotate) document.body.classList.add('rot' + CFG.rotate);
+  document.body.classList.toggle('portrait', PORTRAIT);
   if (CFG.archive) {
     setSplit(CFG.split);
     dragHandle($('split-handle'), 'ns-resize', (x, y) => {

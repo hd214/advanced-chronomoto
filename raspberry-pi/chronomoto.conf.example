@@ -7,6 +7,11 @@
 # Delete or comment out a line to use the built-in default shown here.
 # Keep the quotes around values that contain #, spaces or parentheses.
 
+# ── Screen ───────────────────────────────────────────────────────────────────
+# Rotate the picture clockwise: 0, 90, 180 or 270. Use 90 or 270 for a screen
+# mounted upright (portrait); the clock then moves to a strip above the live timing.
+ROTATION=0
+
 # ── Live timing (top) ────────────────────────────────────────────────────────
 # Full URL, or a path relative to https://live.chronomoto.com/ (e.g. mx/)
 TOP_URL=https://live.chronomoto.com/channel1/
@@ -30,7 +35,7 @@ DEFAULT_SPLIT=60
 CLOCK_ENABLED=1
 # analog, or digital (seven-segment)
 CLOCK_STYLE=analog
-# Width in percent of the screen
+# Size in percent of the screen: column width (landscape) or strip height (portrait)
 CLOCK_WIDTH=15
 # Image below the analog clock: a file in split-view/, an absolute path on the Pi
 # (e.g. /home/pi/logo.png) or a URL. Empty = no image.
