@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Chronomoto Kiosk",
+  "version": "2.0",
+  "description": "Loads the Chronomoto row highlighter and archiver userscripts as content scripts (used by the Raspberry Pi kiosk).",
+  "content_scripts": [
+    {
+      "matches": ["https://live.chronomoto.com/*"],
+      "exclude_matches": ["https://live.chronomoto.com/archive*"],
+      "js": ["chronomoto-highlight.user.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://live.chronomoto.com/*"],
+      "js": ["chronomoto-archiver.user.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

@@ -1,27 +1,46 @@
-# Chronomoto Pi kiosk configuration
-# Copy to chronomoto.conf and edit before running setup.sh:
-#   cp chronomoto.conf.example chronomoto.conf
+# Chronomoto kiosk settings — installed as /etc/chronomoto.conf
 #
-# Or pass the same names as environment variables to setup.sh.
+# Edit over SSH, then apply:
+#   sudo nano /etc/chronomoto.conf
+#   sudo systemctl restart chronomoto-kiosk
+#
+# Delete or comment out a line to use the built-in default shown here.
+# Keep the quotes around values that contain #, spaces or parentheses.
 
-# Rider number to highlight in the live timing iframe (leave empty to disable)
+# ── Live timing (top) ────────────────────────────────────────────────────────
+# Full URL, or a path relative to https://live.chronomoto.com/ (e.g. mx/)
+TOP_URL=https://live.chronomoto.com/channel1/
+# Shown instead when the page above says "There's no active event now" for 30 s;
+# the kiosk keeps alternating until one of them is live. Empty = never switch.
+TOP_URL_FALLBACK=https://live.chronomoto.com/channel2/
+# Rider number highlighted in the live table (empty = no highlight)
 HIGHLIGHT_NO=214
 
-# Top panel: live timing URL (path is extracted for split-view)
-TOP_URL=https://live.chronomoto.com/channel1/
-
-# Bottom panel: archive URL
+# ── Results archive (bottom) ─────────────────────────────────────────────────
+# 1 = on, 0 = live timing only
+ENABLE_ARCHIVE=1
 BOTTOM_URL=https://live.chronomoto.com/archive
-
-# Label shown on the archive badge in the split-view top bar
-ARCHIVE_TITLE=ARCHIVE
-
-# Default top/bottom split ratio (percent for top panel)
+# Only archive races whose title contains this text (empty = all races)
+FILTER_TEXT=""
+# Height of the live panel, in percent of the screen
 DEFAULT_SPLIT=60
 
-# Show archive panel, top-bar archive controls, time-to-go bar, and refresh logic (1 = on, 0 = off)
-ENABLE_ARCHIVE=1
-# Alias: ENABLE_BOTTOM_ARCHIVE=1
-
-# Enable the analog clock in the top-right panel (1 = on, 0 = off)
+# ── Clock (right of the live timing) ─────────────────────────────────────────
+# 1 = on, 0 = off (live timing uses the full width)
 CLOCK_ENABLED=1
+# analog, or digital (seven-segment)
+CLOCK_STYLE=analog
+# Width in percent of the screen
+CLOCK_WIDTH=15
+# Image below the analog clock: a file in split-view/, an absolute path on the Pi
+# (e.g. /home/pi/logo.png) or a URL. Empty = no image.
+CLOCK_IMAGE=logo-214.jpg
+# CSS filter for the image. invert(1) turns black-on-white artwork white-on-dark;
+# use none for images that already suit a dark background.
+CLOCK_IMAGE_FILTER="invert(1)"
+# Colors (any CSS color)
+CLOCK_COLOR_BG="#111318"
+CLOCK_COLOR_FACE="#ffffff"      # 5-minute marks
+CLOCK_COLOR_HOUR="#ffffff"      # hour hand / hour digits
+CLOCK_COLOR_MINUTE="#e8ff00"    # minute hand / minute digits
+CLOCK_COLOR_SECOND="#ff4d00"    # second hand / second digits

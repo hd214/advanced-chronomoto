@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Chronomoto Archiver
 // @namespace    https://github.com/hd214/advanced-chronomoto
-// @version      2.6
+// @version      2.7
 // @description  Auto-saves race results when finished; dashboard view + CSV export.
 // @author       hd214
 // @match        https://live.chronomoto.com/*
-// @match        https://live.chronomoto.com/
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_registerMenuCommand
 // @run-at       document-idle
 // @homepageURL  https://github.com/hd214/advanced-chronomoto
@@ -16,146 +16,127 @@
 // @license      GPL-3.0-or-later
 // ==/UserScript==
 
+// Runs as a Tampermonkey/Violentmonkey userscript and as a content script of the kiosk
+// extension (userscripts/manifest.json); without the GM_* API it uses localStorage.
+// Inside the split view it also reports flag / time-to-go / "no active event" to the
+// parent page, and takes the category filter from the frame URL (#cm-filter=YT125%202T).
+
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'chronomoto_archives';
-  const POLL_MS     = 5000;
-  const DASH_PATH   = /^\/archive\/?$/i;
-  const path        = window.location.pathname;
-
   // CONFIG — edit this line after install
-  // Note: at runtime this can be overridden by localStorage key
-  // `chronomoto_filter_text` or by `cm-defaults.js` created during setup.
-  const FILTER_TEXT = (function(){
-    try {
-      const v = (typeof window.CHRONOMOTO_FILTER_TEXT !== 'undefined') ? window.CHRONOMOTO_FILTER_TEXT : null;
-      if (v) return v;
-      const ls = (typeof localStorage !== 'undefined') ? localStorage.getItem('chronomoto_filter_text') : null;
-      if (ls) return ls;
-    } catch (e) {}
-    return '';
-  })();       // e.g. 'YT125 2T' — leave empty to save all races
+  const FILTER_TEXT_DEFAULT = '';   // e.g. 'YT125 2T' — leave empty to save all races
 
+  const STORAGE_KEY = 'chronomoto_archives';
   const FILTER_KEY  = 'chronomoto_filter_enabled';
-  // Compatibility: prefer Greasemonkey/Tampermonkey storage if available,
-  // otherwise fall back to localStorage so content-script builds work too.
+  const POLL_MS     = 2000;         // the live page itself refreshes every 2 s
+  const ARCHIVE_URL = 'https://live.chronomoto.com/archive';
+  const FRAMED      = window.top !== window;
+
+  const HASH_FILTER = new URLSearchParams(location.hash.slice(1)).get('cm-filter');
+  const FILTER_TEXT = HASH_FILTER !== null ? HASH_FILTER : FILTER_TEXT_DEFAULT;
+
+  // Userscript storage when available, the page's localStorage otherwise (kiosk extension).
   function gmGet(key, fallback) {
-    try { if (typeof GM_getValue === 'function') return GM_getValue(key, fallback); } catch (e) {}
-    try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; }
+    try { if (typeof GM_getValue === 'function') return GM_getValue(key, fallback); } catch (_) {}
+    try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (_) { return fallback; }
   }
   function gmSet(key, val) {
-    try { if (typeof GM_setValue === 'function') return GM_setValue(key, val); } catch (e) {}
-    try { localStorage.setItem(key, val); } catch (e) {}
+    try { if (typeof GM_setValue === 'function') return GM_setValue(key, val); } catch (_) {}
+    try { localStorage.setItem(key, val); } catch (_) {}
   }
-  let filterEnabled = (gmGet(FILTER_KEY, 'false') === 'true');
+
+  let filterEnabled = HASH_FILTER !== null || gmGet(FILTER_KEY, 'false') === 'true';
 
   function loadArchives() {
-    try { return JSON.parse(gmGet(STORAGE_KEY, '[]')); }
-    catch { return []; }
+    try { return JSON.parse(gmGet(STORAGE_KEY, '[]')) || []; }
+    catch (_) { return []; }
   }
   function saveArchives(arr) {
     gmSet(STORAGE_KEY, JSON.stringify(arr));
   }
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ── Scraping the live page ────────────────────────────────────────────────
 
   // Truncate a session title to at most 2 dash-separated segments,
   // e.g. "Classic 4+ Kupa - Mért edzés 2 - Qualifying 2 (Qualifying)"
   //   → "Classic 4+ Kupa - Mért edzés 2"
   function truncateAtSecondDash(str) {
     const parts = str.split(' - ');
-    if (parts.length <= 2) return str;
-    return parts.slice(0, 2).join(' - ');
+    return parts.length <= 2 ? str : parts.slice(0, 2).join(' - ');
   }
 
   // Session-type keywords that identify a real session name (not category tabs)
   const SESSION_RE = /free\s*practice|qualifying|futam|race|edzés|training|warm.?up/i;
   // Category filter tab text to ignore — short tokens like "ALL", "Classic 4", "Classic 4+"
   const CAT_TAB_RE = /^(all|classic|formula|open|junior|senior|hobby|cup|kupa)[\s\d+]*$/i;
+  const NOISE_RE   = /flag\s+status|kattints|pdf|copyright/i;
 
-  function scrapeCategory() {
-    // 1. Look for a dedicated session-info element by common selectors
+  function scrapeCategory(bodyText) {
+    // 1. A dedicated session-info element
     for (const sel of [
       '.session-name', '.session-title', '.race-name', '.race-title',
       '.event-name', '.event-title', '[class*="session"]', '[class*="race-info"]',
-      '[id*="session"]', '[id*="race-name"]'
+      '[id*="session"]', '[id*="race-name"]',
     ]) {
-      try {
-        const el = document.querySelector(sel);
-        if (el) {
-          const t = el.innerText.trim();
-          if (t.length > 3 && t.length < 300 && !CAT_TAB_RE.test(t)) {
-            return truncateAtSecondDash(t);
-          }
-        }
-      } catch(e) {}
+      const el = document.querySelector(sel);
+      const t = el ? el.innerText.trim() : '';
+      if (t.length > 3 && t.length < 300 && !CAT_TAB_RE.test(t)) return truncateAtSecondDash(t);
     }
 
-    // 2. Scan ALL text nodes / visible text for a line that contains a session keyword
-    //    AND looks like a title (has a dash separator or is reasonably long)
-    //    Exclude lines that are just category filter tabs.
-    const bodyText = document.body.innerText;
     const lines = bodyText.split(/[\n\r]+/).map(l => l.trim()).filter(Boolean);
 
-    // First pass: prefer lines that have a dash (event - session format)
+    // 2a. "Event - Session" lines with a session keyword
     for (const line of lines) {
-      if (line.includes(' - ') && SESSION_RE.test(line) && line.length < 300
-          && !/flag\s+status|kattints|pdf|copyright/i.test(line)) {
+      if (line.includes(' - ') && SESSION_RE.test(line) && line.length < 300 && !NOISE_RE.test(line)) {
         return truncateAtSecondDash(line);
       }
     }
-
-    // Second pass: accept session-keyword lines without a dash
+    // 2b. Any line with a session keyword
     for (const line of lines) {
       if (SESSION_RE.test(line) && line.length > 4 && line.length < 200
-          && !CAT_TAB_RE.test(line)
-          && !/flag\s+status|kattints|pdf|copyright/i.test(line)) {
+          && !CAT_TAB_RE.test(line) && !NOISE_RE.test(line)) {
         return line;
       }
     }
 
-    // 3. Try "Filter for Category" (only if non-ALL and not a tab list)
+    // 3. "Filter for Category" (only if not ALL / a tab list)
     const m1 = bodyText.match(/Filter for Category[:\s]+([^\n\r]+)/i);
     if (m1) {
       const val = m1[1].trim();
-      if (val && val.toUpperCase() !== 'ALL' && !CAT_TAB_RE.test(val)) {
-        return truncateAtSecondDash(val);
-      }
+      if (val && val.toUpperCase() !== 'ALL' && !CAT_TAB_RE.test(val)) return truncateAtSecondDash(val);
     }
 
-    // 4. Fall back: channel path + timestamp so each session is still unique
-    const seg = window.location.pathname.replace(/\/+$/, '').split('/').pop() || 'session';
-    const ts  = new Date().toISOString().slice(0, 16).replace('T', '_'); // "2026-06-13_14:16"
-    return seg + '_' + ts;
+    // 4. Channel path + timestamp so each session is still unique
+    const seg = location.pathname.replace(/\/+$/, '').split('/').pop() || 'session';
+    return seg + '_' + new Date().toISOString().slice(0, 16).replace('T', '_');
   }
 
-  function scrapeFlag() {
-    const m = document.body.innerText.match(/Flag\s+status\s*:\s*([^\n\r\t]+)/i);
+  function scrapeFlag(bodyText) {
+    const m = bodyText.match(/Flag\s+status\s*:\s*([^\n\r\t]+)/i);
     return m ? m[1].trim() : '';
   }
 
-  function scrapeTable() {
-    const tables = [...document.querySelectorAll('table')];
+  // "Time to go: 12:34", "Time to go: 0:12:34", "Ttg: 45" → seconds (null if not shown)
+  function scrapeTimeToGo(bodyText) {
+    const m = bodyText.match(/(?:time\s*to\s*go|ttg)\s*:?\s*(\d+(?:\s*:\s*\d{1,2}){0,2})/i);
+    return m ? m[1].split(':').reduce((acc, p) => acc * 60 + parseInt(p, 10), 0) : null;
+  }
 
-    for (const table of tables) {
+  function scrapeTable() {
+    for (const table of document.querySelectorAll('table')) {
       const rows = [...table.querySelectorAll('tr')];
       if (rows.length < 3) continue;
 
-      let headerRowIdx = -1;
-      for (let i = 0; i < rows.length; i++) {
-        const texts = [...rows[i].querySelectorAll('td,th')]
-          .map(td => td.innerText.trim());
-        if (texts.some(t => /^pos\.?$/i.test(t))) { headerRowIdx = i; break; }
-      }
+      const headerRowIdx = rows.findIndex(r =>
+        [...r.querySelectorAll('td,th')].some(td => /^pos\.?$/i.test(td.innerText.trim())));
       if (headerRowIdx < 0) continue;
 
-      const rawHeaders = [...rows[headerRowIdx].querySelectorAll('td,th')]
-        .map(td => td.innerText.trim());
+      const rawHeaders = [...rows[headerRowIdx].querySelectorAll('td,th')].map(td => td.innerText.trim());
       const firstHeaderEmpty = rawHeaders[0] === '';
-
-      const usefulIdx = rawHeaders
-        .map((h, i) => ({ h, i }))
-        .filter(({ h }) => h !== '')
-        .map(({ i }) => i);
+      const usefulIdx = rawHeaders.map((h, i) => (h !== '' ? i : -1)).filter(i => i >= 0);
       const headers = usefulIdx.map(i => rawHeaders[i]);
       if (headers.length === 0) continue;
 
@@ -188,66 +169,72 @@
         dataRows.push(row);
       }
 
-      if (dataRows.length > 0) {
-        return [{ headers, rows: dataRows, natHeaderIdx }];
-      }
+      if (dataRows.length > 0) return [{ headers, rows: dataRows, natHeaderIdx }];
     }
-
     return [];
   }
 
-  let alreadySaved = new Set();
-  let lastSeenTitle = '';
+  // ── Saving ────────────────────────────────────────────────────────────────
 
-  function checkAndSave() {
-    const flag = scrapeFlag();
+  let ownEntryId = null;   // entry this page saved during the current "Finished" phase
 
-    // Detect session change: if the page title changed, a new session has
-    // loaded — reset the saved-set so it can be captured when it finishes.
-    const currentTitle = (document.title || '').trim();
-    if (currentTitle && currentTitle !== lastSeenTitle) {
-      console.log('[Chronomoto Archiver] New session detected:', currentTitle);
-      alreadySaved.clear();
-      lastSeenTitle = currentTitle;
-    }
+  function checkAndSave(bodyText) {
+    if (!/finished/i.test(scrapeFlag(bodyText))) { ownEntryId = null; return; }
 
-    if (!flag.toLowerCase().includes('finished')) return;
-
-    const category = scrapeCategory();
-
-    if (filterEnabled && FILTER_TEXT && !category.includes(FILTER_TEXT)) {
-      console.log('[Chronomoto Archiver] Filter excluded:', category, '(does not contain:', FILTER_TEXT + ')');
-      return;
-    }
-
-    const sessionKey = category + '||' + flag;
-    if (alreadySaved.has(sessionKey)) return;
-    alreadySaved.add(sessionKey);
+    const category = scrapeCategory(bodyText);
+    if (filterEnabled && FILTER_TEXT && !category.includes(FILTER_TEXT)) return;
 
     const tables = scrapeTable();
     if (tables.length === 0) return;
 
+    const sig = JSON.stringify(tables);
+    const archives = loadArchives();
+    // Already stored (e.g. the frame was reloaded, or another tab saved it)
+    if (archives.some(a => a.category === category && JSON.stringify(a.tables) === sig)) return;
+
+    // Results still settling after the flag: update our entry instead of adding another
+    const own = ownEntryId && archives.find(a => a.id === ownEntryId);
+    if (own) {
+      own.tables = tables;
+      own.savedAt = new Date().toLocaleString('en-US');
+      saveArchives(archives);
+      return;
+    }
+
     const entry = {
       id:         Date.now(),
       category:   category,
-      flagStatus: flag,
+      flagStatus: scrapeFlag(bodyText),
       savedAt:    new Date().toLocaleString('en-US'),
       tables:     tables,
     };
-
-    const archives = loadArchives();
     archives.unshift(entry);
     saveArchives(archives);
+    ownEntryId = entry.id;
 
     showToast('✅ Saved: ' + category);
     console.log('[Chronomoto Archiver] Saved:', entry);
-    try {
-      // Notify parent/split-view to refresh after a short delay
-      const msg = { type: 'chronomoto:archived', timestamp: Date.now(), category };
-      try { if (window && window.parent) window.parent.postMessage(msg, '*'); } catch (e) {}
-      try { if (window && window.top && window.top !== window) window.top.postMessage(msg, '*'); } catch (e) {}
-    } catch (e) {}
   }
+
+  // Status for the split view (TTG bar, channel auto-switch)
+  function reportStatus(bodyText) {
+    try {
+      window.parent.postMessage({
+        type:    'chronomoto:status',
+        flag:    scrapeFlag(bodyText),
+        ttg:     scrapeTimeToGo(bodyText),
+        noEvent: /no active event/i.test(bodyText),
+      }, '*');
+    } catch (_) {}
+  }
+
+  function poll() {
+    const bodyText = document.body.innerText;
+    checkAndSave(bodyText);
+    if (FRAMED) reportStatus(bodyText);
+  }
+
+  // ── Buttons on the live page (standalone tab only) ────────────────────────
 
   function showToast(msg) {
     const t = document.createElement('div');
@@ -269,28 +256,17 @@
   function updateFilterBtn() {
     const fb = document.getElementById(FILTER_BTN_ID);
     if (!fb) return;
-    if (filterEnabled && FILTER_TEXT) {
-      fb.textContent = '🎯 ' + FILTER_TEXT;
-      fb.style.color        = '#ffaa00';
-      fb.style.borderColor  = '#884400';
-      fb.style.background   = '#1a0800';
-      fb.title = 'Filter ON – only "' + FILTER_TEXT + '" is saved. Click to disable.';
-    } else if (filterEnabled && !FILTER_TEXT) {
-      fb.textContent = '🎯 Filter ON';
-      fb.style.color        = '#ffaa00';
-      fb.style.borderColor  = '#884400';
-      fb.style.background   = '#1a0800';
-      fb.title = 'Filter ON but FILTER_TEXT is empty – all races saved. Edit script CONFIG or click to disable.';
-    } else {
-      fb.textContent = '⭕ Filter off';
-      fb.style.color        = '#446688';
-      fb.style.borderColor  = '#223344';
-      fb.style.background   = '#0a0a0f';
-      fb.title = 'Filter OFF – all races saved. Click to enable.';
-    }
+    const on = filterEnabled;
+    fb.textContent = on ? '🎯 ' + (FILTER_TEXT || 'Filter ON') : '⭕ Filter off';
+    fb.style.color       = on ? '#ffaa00' : '#446688';
+    fb.style.borderColor = on ? '#884400' : '#223344';
+    fb.style.background  = on ? '#1a0800' : '#0a0a0f';
+    fb.title = !on ? 'Filter OFF – all races saved. Click to enable.'
+      : FILTER_TEXT ? 'Filter ON – only "' + FILTER_TEXT + '" is saved. Click to disable.'
+      : 'Filter ON but FILTER_TEXT is empty – all races saved. Edit script CONFIG or click to disable.';
   }
 
-  function ensureButton() {
+  function ensureButtons() {
     if (document.getElementById(BTN_ID)) return;
 
     const fb = document.createElement('button');
@@ -304,7 +280,7 @@
     });
     fb.addEventListener('click', () => {
       filterEnabled = !filterEnabled;
-      GM_setValue(FILTER_KEY, String(filterEnabled));
+      gmSet(FILTER_KEY, String(filterEnabled));
       updateFilterBtn();
       showToast(filterEnabled
         ? (FILTER_TEXT ? '🎯 Filter ON: ' + FILTER_TEXT : '🎯 Filter ON (set FILTER_TEXT in script CONFIG)')
@@ -315,7 +291,7 @@
 
     const btn = document.createElement('a');
     btn.id          = BTN_ID;
-    btn.href        = 'https://live.chronomoto.com/archive';
+    btn.href        = ARCHIVE_URL;
     btn.target      = '_blank';
     btn.textContent = '📋 Archive';
     Object.assign(btn.style, {
@@ -326,16 +302,12 @@
       cursor: 'pointer', boxShadow: '0 2px 16px #ff440044', letterSpacing: '1px',
       display: 'block',
     });
-    btn.onmouseenter = () => btn.style.background = '#1a0a00';
-    btn.onmouseleave = () => btn.style.background = '#0a0a0f';
+    btn.onmouseenter = () => { btn.style.background = '#1a0a00'; };
+    btn.onmouseleave = () => { btn.style.background = '#0a0a0f'; };
     document.body.appendChild(btn);
   }
 
-  function injectLiveButton() {
-    ensureButton();
-    const observer = new MutationObserver(() => ensureButton());
-    observer.observe(document.body, { childList: true, subtree: false });
-  }
+  // ── Archive dashboard (/archive) ──────────────────────────────────────────
 
   function renderDashboard() {
     document.title = 'Chronomoto Archive';
@@ -346,51 +318,17 @@
       <title>Chronomoto Archive</title>
       <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
         body {
-          background: #0b0d14;
-          color: #c0c8d8;
-          font-family: Arial, Helvetica, sans-serif;
-          font-size: 14px;
-          min-height: 100vh;
-          display: flex;
-          flex-direction: column;
+          background: #0b0d14; color: #c0c8d8;
+          font-family: Arial, Helvetica, sans-serif; font-size: 14px;
+          min-height: 100vh; display: flex; flex-direction: column;
         }
+        .layout { display: flex; flex: 1; height: 100vh; overflow: hidden; }
+        .main { flex: 1; overflow: auto; border-right: 1px solid #1a1e2e; }
 
-        .layout {
-          display: flex;
-          flex: 1;
-          height: 100vh;
-          overflow: hidden;
-        }
-
-        .main {
-          flex: 1;
-          overflow-x: auto;
-          overflow-y: auto;
-          border-right: 1px solid #1a1e2e;
-        }
-
-        table {
-          width: 100%;
-          border-collapse: collapse;
-          font-size: 14px;
-        }
-        thead tr {
-          background: #10131e;
-          border-bottom: 1px solid #0044aa;
-          position: sticky;
-          top: 0;
-          z-index: 2;
-        }
-        thead th {
-          padding: 7px 10px;
-          text-align: left;
-          color: #0088dd;
-          font-weight: bold;
-          white-space: nowrap;
-          font-size: 13px;
-        }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        thead tr { background: #10131e; border-bottom: 1px solid #0044aa; position: sticky; top: 0; z-index: 2; }
+        thead th { padding: 7px 10px; text-align: left; color: #0088dd; font-weight: bold; white-space: nowrap; font-size: 13px; }
         tbody tr { border-bottom: 1px solid #12151f; transition: background 0.1s; }
         tbody tr:hover { background: #ffffff07; }
         tbody td { padding: 6px 10px; color: #a0aac0; white-space: nowrap; }
@@ -407,67 +345,28 @@
         tr.rank-3 td { background: #000a14; }
 
         .panel {
-          width: 200px;
-          flex-shrink: 0;
-          background: #0e1018;
-          display: flex;
-          flex-direction: column;
-          overflow-y: auto;
-          border-left: 2px solid #0044aa;
+          width: 200px; flex-shrink: 0; background: #0e1018;
+          display: flex; flex-direction: column; overflow-y: auto; border-left: 2px solid #0044aa;
         }
-
-        .panel-section {
-          padding: 8px 10px;
-          border-bottom: 1px solid #1a1e2e;
-        }
-
-        .panel-label {
-          font-size: 9px;
-          letter-spacing: 2px;
-          color: #2a3a60;
-          text-transform: uppercase;
-          margin-bottom: 6px;
-        }
+        .panel-section { padding: 8px 10px; border-bottom: 1px solid #1a1e2e; }
+        .panel-label { font-size: 9px; letter-spacing: 2px; color: #2a3a60; text-transform: uppercase; margin-bottom: 6px; }
 
         .race-btn {
-          display: block;
-          width: 100%;
-          text-align: left;
-          background: transparent;
-          border: none;
-          border-left: 2px solid transparent;
-          color: #4a5a80;
-          font-size: 11px;
-          font-family: Arial, sans-serif;
-          padding: 5px 8px;
-          cursor: pointer;
-          line-height: 1.3;
-          transition: all 0.12s;
-          margin-bottom: 2px;
-          border-radius: 2px;
+          display: block; width: 100%; text-align: left; background: transparent;
+          border: none; border-left: 2px solid transparent; color: #4a5a80;
+          font-size: 11px; font-family: Arial, sans-serif; padding: 5px 8px;
+          cursor: pointer; line-height: 1.3; transition: all 0.12s; margin-bottom: 2px; border-radius: 2px;
         }
         .race-btn:hover { color: #88aadd; background: #ffffff06; }
-        .race-btn.active {
-          border-left-color: #0077cc;
-          color: #88ccff;
-          background: #0044aa18;
-        }
+        .race-btn.active { border-left-color: #0077cc; color: #88ccff; background: #0044aa18; }
         .race-btn .rb-title { display: block; }
         .race-btn .rb-time  { display: block; font-size: 9px; color: #2a3a60; margin-top: 1px; }
         .race-btn.active .rb-time { color: #2a4a80; }
 
         .act-btn {
-          display: block;
-          width: 100%;
-          text-align: left;
-          font-family: Arial, sans-serif;
-          font-size: 11px;
-          padding: 5px 8px;
-          border-radius: 2px;
-          cursor: pointer;
-          border: 1px solid;
-          margin-bottom: 4px;
-          transition: background 0.12s;
+          display: block; width: 100%; text-align: left; font-family: Arial, sans-serif;
+          font-size: 11px; padding: 5px 8px; border-radius: 2px; cursor: pointer;
+          border: 1px solid; margin-bottom: 4px; transition: background 0.12s;
         }
         .act-btn.csv  { color: #0088dd; border-color: #003366; background: transparent; }
         .act-btn.csv:hover  { background: #0044aa22; }
@@ -477,15 +376,8 @@
         .act-btn.clear:hover { color: #ff4444; border-color: #441111; }
 
         .empty {
-          flex: 1;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #1e2440;
-          font-size: 13px;
-          text-align: center;
-          padding: 20px;
-          line-height: 1.6;
+          flex: 1; display: flex; align-items: center; justify-content: center;
+          color: #1e2440; font-size: 13px; text-align: center; padding: 20px; line-height: 1.6;
         }
       </style>
     `;
@@ -499,8 +391,7 @@
 
     function countryFlag(code) {
       if (!code || code.length !== 2) return code || '';
-      const c = code.toUpperCase();
-      return String.fromCodePoint(...[...c].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+      return String.fromCodePoint(...[...code.toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
     }
 
     // Columns hidden in the archive view; data is still saved and exported via CSV
@@ -510,7 +401,6 @@
       if (!t || !t.rows || t.rows.length === 0) return '';
       const h = t.headers || [];
 
-      // Build visibility mask: true = show this column
       const visible = h.map(hdr => !HIDDEN_COLS.test(hdr.trim()));
       const visibleH = h.filter((_, i) => visible[i]);
 
@@ -519,29 +409,24 @@
       const driverIdx = visibleH.findIndex(x => /driver/i.test(x));
 
       // Map original natHeaderIdx to its position among visible columns
-      const origNatIdx = t.natHeaderIdx >= 0 ? t.natHeaderIdx
-                         : h.findIndex(x => /^nat\.?$/i.test(x));
-      let natIdx = -1;
-      if (origNatIdx >= 0 && visible[origNatIdx]) {
-        let vi = 0;
-        for (let i = 0; i < origNatIdx; i++) { if (visible[i]) vi++; }
-        natIdx = vi;
-      }
+      const origNatIdx = t.natHeaderIdx >= 0 ? t.natHeaderIdx : h.findIndex(x => /^nat\.?$/i.test(x));
+      const natIdx = origNatIdx >= 0 && visible[origNatIdx]
+        ? visible.slice(0, origNatIdx).filter(Boolean).length : -1;
 
-      const headHTML = visibleH.map(hdr => `<th>${hdr}</th>`).join('');
+      const headHTML = visibleH.map(hdr => `<th>${esc(hdr)}</th>`).join('');
       const bodyHTML = t.rows.map((row, ri) => {
         const visibleRow = row.filter((_, i) => visible[i]);
         const posVal = posIdx >= 0 ? (visibleRow[posIdx] || '') : '';
         const isDNS  = /dns|dnf|dsq/i.test(posVal);
-        const rankCls = isDNS ? '' : (['rank-1','rank-2','rank-3'][ri] || '');
+        const rankCls = isDNS ? '' : (['rank-1', 'rank-2', 'rank-3'][ri] || '');
         const cells = visibleRow.map((cell, ci) => {
           let cls = '';
-          let display = cell;
+          let display = esc(cell);
           if      (ci === posIdx)    cls = isDNS ? 'col-pos col-dns' : 'col-pos';
           else if (ci === noIdx)     cls = 'col-no';
           else if (ci === driverIdx) cls = 'col-driver';
           else if (ci === natIdx && cell.length === 2) {
-            display = countryFlag(cell) + '\u2009' + cell;
+            display = countryFlag(cell) + ' ' + esc(cell);
             cls = 'col-nat';
           }
           return `<td class="${cls}">${display}</td>`;
@@ -553,23 +438,22 @@
     }
 
     let currentIdx = 0;
+    let knownCount = loadArchives().length;
 
     function render() {
       const data = loadArchives();
       const main  = document.getElementById('main');
       const panel = document.getElementById('panel');
 
-      let panelHTML = '';
-
-      panelHTML += '<div class="panel-section"><div class="panel-label">Races</div>';
+      let panelHTML = '<div class="panel-section"><div class="panel-label">Races</div>';
       if (data.length === 0) {
         panelHTML += '<div style="font-size:11px;color:#1e2440;line-height:1.5">No saved races yet.</div>';
       } else {
         data.forEach((entry, idx) => {
           const active = idx === currentIdx ? ' active' : '';
           panelHTML += `<button class="race-btn${active}" data-idx="${idx}">
-            <span class="rb-title">${entry.category}</span>
-            <span class="rb-time">${entry.savedAt}</span>
+            <span class="rb-title">${esc(entry.category)}</span>
+            <span class="rb-time">${esc(entry.savedAt)}</span>
           </button>`;
         });
       }
@@ -593,8 +477,7 @@
         main.innerHTML = '<div class="empty">The script saves automatically<br>when "Flag status: Finished"<br>appears on the live timing page.</div>';
       } else {
         if (currentIdx >= data.length) currentIdx = 0;
-        const entry = data[currentIdx];
-        main.innerHTML = (entry.tables || []).map(buildTableHTML).join('') ||
+        main.innerHTML = (data[currentIdx].tables || []).map(buildTableHTML).join('') ||
           '<div class="empty">No table data.</div>';
       }
 
@@ -616,7 +499,7 @@
         });
         const a = document.createElement('a');
         a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(lines.join('\r\n'));
-        a.download = 'chronomoto_' + entry.category.replace(/\s+/g,'_') + '_' + entry.id + '.csv';
+        a.download = 'chronomoto_' + entry.category.replace(/\s+/g, '_') + '_' + entry.id + '.csv';
         a.click();
       });
 
@@ -637,18 +520,35 @@
       });
     }
 
+    // Re-render when the live page (another frame or tab) saves a race; jump to the new one.
+    function onArchivesChanged() {
+      const count = loadArchives().length;
+      if (count > knownCount) currentIdx = 0;
+      knownCount = count;
+      render();
+    }
+    window.addEventListener('storage', e => { if (e.key === STORAGE_KEY) onArchivesChanged(); });
+    if (typeof GM_addValueChangeListener === 'function') {
+      GM_addValueChangeListener(STORAGE_KEY, (key, oldVal, newVal, remote) => { if (remote) onArchivesChanged(); });
+    }
+
     render();
   }
 
-  if (DASH_PATH.test(path)) {
+  // ── Start ─────────────────────────────────────────────────────────────────
+
+  if (/^\/archive\/?$/i.test(location.pathname)) {
     renderDashboard();
   } else {
-    injectLiveButton();
-    setInterval(checkAndSave, POLL_MS);
+    if (!FRAMED) {
+      ensureButtons();
+      new MutationObserver(ensureButtons).observe(document.body, { childList: true });
+    }
+    poll();
+    setInterval(poll, POLL_MS);
   }
 
-  GM_registerMenuCommand('📋 Open archive', () => {
-    window.open('https://live.chronomoto.com/archive', '_blank');
-  });
-
+  if (typeof GM_registerMenuCommand === 'function') {
+    GM_registerMenuCommand('📋 Open archive', () => window.open(ARCHIVE_URL, '_blank'));
+  }
 })();

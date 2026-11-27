@@ -1,19 +1,20 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 hd214 -->
+<!--
+  Chronomoto split view: live timing (top left), clock (top right), results archive (bottom).
+  Settings are URL parameters, e.g.  index.html?top=mx/&highlight=214&clockStyle=digital
+  (full list in README.md). The Raspberry Pi kiosk builds them from /etc/chronomoto.conf.
+-->
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chronomoto · Live Split View</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Barlow+Condensed:wght@700;900&display=swap');
-
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --divider-h: 6px;
-      --ttg-h: 2px;
       --bg: #0a0b0d;
       --surface: #111318;
       --border: #1e2229;
@@ -24,797 +25,491 @@
       --live: #ff3838;
       --ttg-ok: #22c55e;
       --ttg-alert: #ef4444;
+      /* Clock colors — overridden by the clockBg/clockFace/clockHour/clockMinute/clockSecond parameters */
+      --clock-bg: #111318;
+      --clock-face: #ffffff;
+      --clock-hour: #ffffff;
+      --clock-minute: #e8ff00;
+      --clock-second: #ff4d00;
     }
 
     html, body {
       height: 100%;
       overflow: hidden;
       background: var(--bg);
-      font-family: 'DM Mono', monospace;
       color: var(--text);
+      font: 10px ui-monospace, 'DejaVu Sans Mono', Consolas, monospace;
     }
+    body { display: flex; flex-direction: column; }
+    .hidden { display: none !important; }
 
+    /* ── Toolbar (desktop; hidden with kiosk=1) ── */
     #topbar {
+      flex: none;
       height: 38px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
-      padding: 0 12px;
       gap: 8px;
-      z-index: 100;
+      padding: 0 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
     }
-
-    #topbar .logo {
-      font-family: 'Barlow Condensed', sans-serif;
-      font-weight: 900;
-      font-size: 16px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--accent);
+    body.kiosk #topbar { display: none; }
+    .logo { font: 900 16px 'Arial Narrow', Arial, sans-serif; letter-spacing: .12em; color: var(--accent); }
+    .sep { flex: 1; }
+    .vsep { width: 1px; height: 18px; background: var(--border); }
+    .badge { font-size: 9px; padding: 2px 6px; border-radius: 2px; letter-spacing: .06em; }
+    .badge-live { background: rgba(255,56,56,.15); color: var(--live); border: 1px solid rgba(255,56,56,.3); }
+    .badge-archive { background: rgba(255,77,0,.12); color: var(--accent2); border: 1px solid rgba(255,77,0,.25); }
+    .live-dot {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      margin-right: 4px;
+      border-radius: 50%;
+      background: var(--live);
+      animation: pulse 1.4s ease-in-out infinite;
     }
-
-    #topbar .sep { flex: 1; }
-
-    #topbar .pill {
-      font-size: 10px;
-      letter-spacing: 0.08em;
-      padding: 3px 8px;
-      border-radius: 2px;
-      background: rgba(232,255,0,0.08);
-      color: var(--accent);
-      border: 1px solid rgba(232,255,0,0.2);
-    }
-
-    .divider-v {
-      width: 1px;
-      height: 18px;
-      background: var(--border);
-      flex-shrink: 0;
-    }
-
-    .badge {
-      font-size: 9px;
-      padding: 2px 6px;
-      border-radius: 2px;
-      letter-spacing: 0.06em;
-    }
-    .badge-live {
-      background: rgba(255,56,56,0.15);
-      color: var(--live);
-      border: 1px solid rgba(255,56,56,0.3);
-    }
-    .badge-archive {
-      background: rgba(255,77,0,0.12);
-      color: var(--accent2);
-      border: 1px solid rgba(255,77,0,0.25);
-    }
-
-    .panel-url {
-      font-size: 10px;
-      color: var(--muted);
-      opacity: 0.7;
-      max-width: 160px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .action-btn {
+    @keyframes pulse { 50% { opacity: .5; } }
+    #url-top { color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #topbar button {
       background: none;
       border: 1px solid var(--border);
       color: var(--muted);
-      font-family: inherit;
-      font-size: 10px;
+      font: inherit;
       padding: 2px 8px;
       border-radius: 2px;
       cursor: pointer;
     }
-    .action-btn:hover { border-color: var(--accent); color: var(--accent); }
-
-    .live-dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--live);
-      box-shadow: 0 0 6px var(--live);
-      animation: pulse 1.4s ease-in-out infinite;
-      margin-right: 5px;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
+    #topbar button:hover, #topbar button.active { border-color: var(--accent); color: var(--accent); }
+    #url-input {
+      width: 140px;
+      padding: 2px 6px;
+      border: 1px solid var(--accent);
+      border-radius: 2px;
+      background: var(--bg);
+      color: var(--accent);
+      font: inherit;
     }
 
-    #container {
-      display: flex;
-      flex-direction: column;
-      height: calc(100vh - 38px);
-      overflow: hidden;
-    }
-
-    .panel { position: relative; overflow: hidden; flex-shrink: 0; }
-    #panel-top { flex: 0 0 calc(60% - 3px); }
-    #panel-bottom { flex: 1 1 0; min-height: 0; }
-
-    #panel-top.full-height { flex: 1 1 0 !important; min-height: 0; }
-
-    .top-inner { height: 100%; display: flex; }
-    .top-left { position: relative; flex: 0 0 calc(70% - 4px); min-width: 160px; }
-    .top-right {
-      flex: 1;
-      min-width: 120px;
+    /* ── Panels ── */
+    #main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #top { flex: 0 0 calc(60% - 3px); min-height: 0; display: flex; }
+    body.no-archive #top { flex: 1 1 0; }
+    .pane { position: relative; flex: 1; min-width: 0; min-height: 0; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+    .loading {
+      position: absolute;
+      inset: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--surface);
-    }
-    #top-divider {
-      width: 8px;
-      cursor: col-resize;
-      background: var(--border);
-      flex-shrink: 0;
-    }
-
-    .frame-wrap { position: absolute; inset: 0; }
-
-    iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
-      display: block;
       background: var(--bg);
+      color: var(--muted);
+      font-size: 11px;
+      transition: opacity .3s;
     }
+    .loading.done { opacity: 0; pointer-events: none; }
 
-    #bottom-buffer { position: absolute; inset: 0; }
-    .bottom-frame {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border: none;
-      background: var(--bg);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 0;
-    }
-    .bottom-frame.active {
-      opacity: 1;
-      pointer-events: auto;
-      z-index: 1;
-    }
+    .handle-v, .handle-h { flex: none; background: var(--border); touch-action: none; }
+    .handle-v { width: 6px; cursor: col-resize; }
+    .handle-h { height: 6px; cursor: ns-resize; }
+    .handle-v:hover, .handle-h:hover, .dragging { background: #2a2f3a; }
+    #drag-overlay { display: none; position: fixed; inset: 0; z-index: 99; }
 
-    .loading-overlay {
-      position: absolute;
-      inset: 0;
-      background: var(--bg);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      z-index: 5;
-      transition: opacity 0.3s;
-    }
-    .loading-overlay.hidden { opacity: 0; pointer-events: none; }
-
-    .loader-ring {
-      width: 32px;
-      height: 32px;
-      border: 2px solid var(--border);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .loader-text { font-size: 11px; color: var(--muted); }
-
-    #ttg-bar {
-      height: var(--ttg-h);
-      flex-shrink: 0;
-      background: rgba(255,255,255,0.06);
-      position: relative;
-      overflow: hidden;
-    }
-    #ttg-bar.hidden { display: none; }
+    #ttg { flex: none; height: 3px; background: rgba(255,255,255,.06); }
     #ttg-fill {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      width: 100%;
+      height: 100%;
       background: var(--ttg-ok);
+      transform: scaleX(0);
       transform-origin: left center;
-      will-change: transform;
+      transition: transform .5s linear;
     }
     #ttg-fill.alert { background: var(--ttg-alert); }
 
-    #divider {
-      height: var(--divider-h);
-      background: var(--border);
-      cursor: ns-resize;
-      flex-shrink: 0;
-      z-index: 50;
+    /* ── Clock column ── */
+    #clock {
+      flex: 0 0 15%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1.7vw .4vw .5vw;
+      background: var(--clock-bg);
+      overflow: hidden;
     }
-    #divider:hover, #divider.dragging { background: #2a2f3a; }
-    #divider.hidden { display: none; }
-
-    #drag-overlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      cursor: ns-resize;
+    #clock svg { display: block; width: 100%; flex: none; }
+    #clock.digital { justify-content: center; padding: .5vw .4vw; }
+    #clock.digital svg { flex: 1; min-height: 0; }
+    .dial { fill: rgba(0,0,0,.35); stroke: rgba(255,255,255,.12); stroke-width: 3; }
+    .mark { stroke: var(--clock-face); stroke-width: 8; stroke-linecap: round; }
+    .hand { stroke-linecap: round; }
+    .hour { stroke: var(--clock-hour); stroke-width: 13; }
+    .minute { stroke: var(--clock-minute); stroke-width: 8; }
+    .second { stroke: var(--clock-second); stroke-width: 3; }
+    .pin { fill: var(--clock-second); }
+    .seg { fill: currentColor; opacity: .07; }
+    .seg.on { opacity: 1; }
+    #clock-img {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-top: 1.5vw;
     }
-
-    .snap-bar { display: flex; gap: 6px; }
-    .snap-btn {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 9px;
-      padding: 2px 6px;
-      border-radius: 2px;
-      cursor: pointer;
-    }
-    .snap-btn:hover, .snap-btn.active {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-    .snap-btn.active { background: rgba(232,255,0,0.07); }
-
-    #url-edit-wrap { display: none; align-items: center; gap: 4px; }
-    #url-edit-wrap.visible { display: flex; }
-    #url-prefix { font-size: 10px; color: var(--muted); }
-    #url-input {
-      background: var(--bg);
-      border: 1px solid var(--accent);
-      color: var(--accent);
-      font-family: inherit;
-      font-size: 10px;
-      padding: 2px 6px;
-      border-radius: 2px;
-      width: 100px;
-    }
-    #url-confirm {
-      border: 1px solid var(--accent);
-      background: none;
-      color: var(--accent);
-      font-family: inherit;
-      font-size: 10px;
-      padding: 2px 8px;
-      border-radius: 2px;
-      cursor: pointer;
-    }
-
-    .hidden { display: none !important; }
-    .archive-ui.hidden { display: none !important; }
-    .archive-panel.hidden { display: none !important; }
+    #clock-img img { max-width: 92%; max-height: 100%; object-fit: contain; }
+    /* With a filter (default invert), the image's dark background melts into the column */
+    #clock-img img.blend { mix-blend-mode: screen; }
   </style>
 </head>
 <body>
 
 <div id="topbar">
-  <span class="logo">Chronomoto</span>
-  <span class="pill"><span class="live-dot"></span>Split View</span>
-  <div class="divider-v"></div>
-  <span class="badge badge-live"><span class="live-dot" style="width:5px;height:5px;margin-right:4px;"></span>LIVE</span>
-  <span class="panel-url" id="url-top">channel1/</span>
-  <button class="action-btn" id="btn-edit-url" title="Edit URL path">✎</button>
-  <div id="url-edit-wrap">
-    <span id="url-prefix">live.chronomoto.com/</span>
-    <input id="url-input" type="text" placeholder="channel1/" spellcheck="false" />
-    <button id="url-confirm">↵</button>
-  </div>
-  <button class="action-btn" data-reload="top">↺</button>
-  <button class="action-btn" data-open="top">↗ open</button>
-  <div class="divider-v archive-ui" id="archive-ui-sep"></div>
-  <span class="badge badge-archive archive-ui" id="archive-badge">ARCHIVE</span>
-  <button class="action-btn archive-ui" data-reload="bottom">↺</button>
-  <button class="action-btn archive-ui" data-open="bottom">↗ open</button>
-  <div class="sep"></div>
-  <div class="snap-bar" id="snap-bar">
-    <button class="snap-btn" data-snap="50">50/50</button>
-    <button class="snap-btn" data-snap="55">55/45</button>
-    <button class="snap-btn active" data-snap="60">60/40</button>
-    <button class="snap-btn" data-snap="65">65/35</button>
-    <button class="snap-btn" data-snap="70">70/30</button>
-  </div>
+  <span class="logo">CHRONOMOTO</span>
+  <span class="badge badge-live"><span class="live-dot"></span>LIVE</span>
+  <span id="url-top"></span>
+  <button id="btn-edit" title="Edit live URL">✎</button>
+  <span id="url-edit" class="hidden">
+    <input id="url-input" type="text" spellcheck="false" placeholder="channel1/">
+    <button id="url-ok">↵</button>
+  </span>
+  <button data-reload="live" title="Reload">↺</button>
+  <button data-open="live" title="Open in new tab">↗ open</button>
+  <span class="vsep archive-ui"></span>
+  <span class="badge badge-archive archive-ui">ARCHIVE</span>
+  <button class="archive-ui" data-reload="archive" title="Reload">↺</button>
+  <button class="archive-ui" data-open="archive" title="Open in new tab">↗ open</button>
+  <span class="sep"></span>
+  <span class="archive-ui">
+    <button data-snap="50">50/50</button>
+    <button data-snap="55">55/45</button>
+    <button data-snap="60">60/40</button>
+    <button data-snap="65">65/35</button>
+    <button data-snap="70">70/30</button>
+  </span>
 </div>
 
-<div id="container">
-  <div class="panel" id="panel-top">
-    <div class="top-inner">
-      <div class="top-left">
-        <div class="loading-overlay" id="load-top">
-          <div class="loader-ring"></div>
-          <span class="loader-text">Loading...</span>
-        </div>
-        <iframe id="iframe-top" title="Chronomoto Live"></iframe>
-      </div>
-      <div id="top-divider" title="Drag to resize"></div>
-      <div class="top-right">
-        <canvas id="clock-canvas"></canvas>
-      </div>
+<div id="main">
+  <div id="top">
+    <div class="pane">
+      <div class="loading">Loading…</div>
+      <iframe id="live" title="Chronomoto live timing"></iframe>
     </div>
+    <div class="handle-v" id="clock-handle" title="Drag to resize"></div>
+    <div id="clock"></div>
   </div>
-
-  <div id="ttg-bar"><div id="ttg-fill"></div></div>
-
-  <div id="divider" title="Drag to resize"></div>
-
-  <div class="panel archive-panel" id="panel-bottom">
-    <div class="frame-wrap">
-      <div class="loading-overlay" id="load-bottom">
-        <div class="loader-ring" style="border-top-color:var(--accent2)"></div>
-        <span class="loader-text">Loading...</span>
-      </div>
-      <div id="bottom-buffer">
-        <iframe id="iframe-bottom-a" class="bottom-frame active" title="Chronomoto Archive A"></iframe>
-        <iframe id="iframe-bottom-b" class="bottom-frame" title="Chronomoto Archive B"></iframe>
-      </div>
-    </div>
+  <div id="ttg"><div id="ttg-fill"></div></div>
+  <div class="handle-h archive-ui" id="split-handle" title="Drag to resize"></div>
+  <div class="pane archive-ui" id="bottom">
+    <div class="loading">Loading…</div>
+    <iframe id="archive" title="Chronomoto archive"></iframe>
   </div>
 </div>
 
 <div id="drag-overlay"></div>
 
-<script src="config.js"></script>
 <script>
 (function () {
   'use strict';
 
-  const CFG = Object.assign({
-    topPath: 'channel1/',
-    bottomUrl: 'https://live.chronomoto.com/archive',
-    archiveTitle: 'ARCHIVE',
-    defaultSplit: 60,
-    clockEnabled: true,
-    enableBottomArchive: true,
-    enableArchive: true,
-  }, window.CHRONOMOTO_SPLIT_CONFIG || {});
+  // ── Settings (URL parameters) ──────────────────────────────────────────────
+  const P = new URLSearchParams(location.search);
+  const str  = (k, d) => (P.has(k) ? P.get(k).trim() : d);           // '' is a valid value
+  const num  = (k, d) => { const n = parseFloat(P.get(k)); return Number.isFinite(n) ? n : d; };
+  const bool = (k, d) => { const v = (P.get(k) || '').trim(); return v ? !/^(0|false|no|off)$/i.test(v) : d; };
 
   const BASE = 'https://live.chronomoto.com/';
-  const BOTTOM_URL = CFG.bottomUrl;
-  const ARCHIVE_ON = (CFG.enableBottomArchive !== false) && (CFG.enableArchive !== false);
-  const CLOCK_ON = CFG.clockEnabled !== false;
+  const toUrl = v => (/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : BASE + v.replace(/^\/+/, ''));
 
-  let currentTopPath = CFG.topPath || 'channel1/';
-  let topPercent = CFG.defaultSplit;
-  let topRightPct = 30;
-  let maxTtgSec = 0;
-  let lastFlag = '';
-  let archiveRefreshTimer = null;
+  const CFG = {
+    top:         toUrl(str('top', '') || 'channel1/'),
+    fallback:    str('fallback', 'channel2/'),        // '' = never switch
+    archiveUrl:  toUrl(str('bottom', '') || 'archive'),
+    archive:     bool('archive', true),
+    split:       num('split', 60),
+    clock:       bool('clock', true),
+    clockStyle:  str('clockStyle', '').toLowerCase() === 'digital' ? 'digital' : 'analog',
+    clockWidth:  num('clockWidth', 15),
+    clockImage:  str('clockImage', 'logo-214.jpg'),   // '' = no image
+    clockFilter: str('clockImageFilter', 'invert(1)'),
+    highlight:   str('highlight', ''),
+    filter:      str('filter', ''),
+    kiosk:       bool('kiosk', false),
+  };
+  if (CFG.fallback) CFG.fallback = toUrl(CFG.fallback);
+
+  const CLOCK_COLORS = {
+    clockBg: '--clock-bg', clockFace: '--clock-face', clockHour: '--clock-hour',
+    clockMinute: '--clock-minute', clockSecond: '--clock-second',
+  };
+  for (const [param, cssVar] of Object.entries(CLOCK_COLORS)) {
+    if (P.get(param)) document.documentElement.style.setProperty(cssVar, P.get(param));
+  }
+
+  // Passed to the userscripts inside the live frame (never sent to the server).
+  // cm-hl present (even empty) = number is set here, so the highlighter shows no panel.
+  const frameHash = (() => {
+    const h = new URLSearchParams();
+    if (CFG.highlight || CFG.kiosk) h.set('cm-hl', CFG.highlight);
+    if (CFG.filter) h.set('cm-filter', CFG.filter);
+    const s = h.toString();
+    return s ? '#' + s : '';
+  })();
 
   const $ = id => document.getElementById(id);
-  const iframeTop = $('iframe-top');
-  const panelTop = $('panel-top');
-  const panelBottom = $('panel-bottom');
-  const divider = $('divider');
-  const ttgBar = $('ttg-bar');
-  const ttgFill = $('ttg-fill');
-  const container = $('container');
-  const topbar = $('topbar');
-  const dragOverlay = $('drag-overlay');
-  const topInner = document.querySelector('.top-inner');
-  const topLeft = document.querySelector('.top-left');
-  const topRight = document.querySelector('.top-right');
-  const topDivider = $('top-divider');
-  const loadTop = $('load-top');
-  const loadBottom = $('load-bottom');
+  const NO_EVENT_SWITCH_MS = 30000;
 
-  const bottomFrames = [$('iframe-bottom-a'), $('iframe-bottom-b')];
-  let bottomActive = 0;
+  // ── Frames ─────────────────────────────────────────────────────────────────
+  // A fresh iframe element per load: a real reload even when only the #hash matches.
+  function loadFrame(id, url, showLoading) {
+    const old = $(id);
+    const frame = old.cloneNode(false);
+    frame.src = url;
+    if (showLoading) old.previousElementSibling.classList.remove('done');
+    old.replaceWith(frame);
+  }
+  // iframe load events don't bubble, but they can be captured
+  document.addEventListener('load', e => {
+    if (e.target.tagName === 'IFRAME') e.target.previousElementSibling.classList.add('done');
+  }, true);
 
-  function getTopUrl(path) {
-    return BASE + (path || currentTopPath);
+  let liveUrl = CFG.top;
+  let autoSwitch = !!CFG.fallback;
+
+  function loadLive(url, showLoading) {
+    liveUrl = url;
+    $('url-top').textContent = url.replace(BASE, '');
+    resetStatus();
+    loadFrame('live', url + frameHash, showLoading);
   }
 
-  function activeBottomFrame() {
-    return bottomFrames[bottomActive];
+  function loadArchive() {
+    loadFrame('archive', CFG.archiveUrl, true);
   }
 
-  function inactiveBottomFrame() {
-    return bottomFrames[1 - bottomActive];
+  // ── Status from the live frame (sent by the archiver userscript) ──────────
+  let maxTtg = 0;
+  let wasFinished = false;
+  let noEventSince = 0;
+
+  function resetStatus() {
+    maxTtg = 0;
+    wasFinished = false;
+    noEventSince = 0;
+    setTtg(null);
   }
 
-  function hideLoad(which) {
-    const el = which === 'top' ? loadTop : loadBottom;
-    if (el) el.classList.add('hidden');
+  function setTtg(sec) {
+    const fill = $('ttg-fill');
+    if (sec === null) { fill.style.transform = 'scaleX(0)'; return; }
+    maxTtg = Math.max(maxTtg, sec);
+    fill.style.transform = 'scaleX(' + (maxTtg ? sec / maxTtg : 0) + ')';
+    fill.classList.toggle('alert', sec <= 60);
   }
 
-  function applyArchiveVisibility() {
-    topbar.classList.toggle('hidden', !ARCHIVE_ON);
-    document.querySelectorAll('.archive-ui').forEach(el => {
-      el.classList.toggle('hidden', !ARCHIVE_ON);
+  window.addEventListener('message', e => {
+    const s = e.data;
+    if (!s || s.type !== 'chronomoto:status' || e.source !== $('live').contentWindow) return;
+
+    const finished = /finished/i.test(s.flag || '');
+    if (wasFinished && !finished) maxTtg = 0;   // next session starts
+    wasFinished = finished;
+    setTtg(typeof s.ttg === 'number' ? s.ttg : null);
+
+    // "There's no active event now" for a while → try the other channel, until one is live
+    if (!autoSwitch || !s.noEvent) { noEventSince = 0; return; }
+    noEventSince = noEventSince || Date.now();
+    if (Date.now() - noEventSince >= NO_EVENT_SWITCH_MS) {
+      loadLive(liveUrl === CFG.top ? CFG.fallback : CFG.top, false);
+    }
+  });
+
+  // ── Layout ─────────────────────────────────────────────────────────────────
+  function setSplit(pct) {
+    pct = Math.min(85, Math.max(15, pct));
+    $('top').style.flexBasis = 'calc(' + pct + '% - 3px)';
+    document.querySelectorAll('[data-snap]').forEach(b =>
+      b.classList.toggle('active', +b.dataset.snap === Math.round(pct)));
+  }
+
+  function setClockWidth(pct) {
+    $('clock').style.flexBasis = Math.min(50, Math.max(5, pct)) + '%';
+  }
+
+  function dragHandle(handle, cursor, onMove) {
+    const overlay = $('drag-overlay');   // keeps the iframes from swallowing pointer events
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      overlay.style.cursor = cursor;
+      overlay.style.display = 'block';
+      handle.classList.add('dragging');
+      const move = ev => onMove(ev.clientX, ev.clientY);
+      const up = () => {
+        overlay.style.display = 'none';
+        handle.classList.remove('dragging');
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
     });
-    panelBottom.classList.toggle('hidden', !ARCHIVE_ON);
-    divider.classList.toggle('hidden', !ARCHIVE_ON);
-    ttgBar.classList.toggle('hidden', !ARCHIVE_ON);
-    $('snap-bar').classList.toggle('hidden', !ARCHIVE_ON);
-    panelTop.classList.toggle('full-height', !ARCHIVE_ON);
-    panelTop.style.flex = ARCHIVE_ON ? '' : '1 1 0';
-    container.style.height = ARCHIVE_ON ? 'calc(100vh - 38px)' : '100vh';
   }
 
-  function applyLayout(pct) {
-    topPercent = Math.min(85, Math.max(15, pct));
-    if (ARCHIVE_ON) {
-      panelTop.style.flex = '0 0 calc(' + topPercent + '% - 3px)';
-      panelTop.classList.remove('full-height');
+  // ── Clock ──────────────────────────────────────────────────────────────────
+  function buildAnalog(box) {
+    let marks = '';
+    for (let i = 0; i < 12; i++) {
+      marks += '<line class="mark" y1="-80" y2="-100" transform="rotate(' + i * 30 + ')"/>';
     }
-    document.querySelectorAll('[data-snap]').forEach(btn => {
-      btn.classList.toggle('active', +btn.dataset.snap === Math.round(topPercent));
-    });
-  }
+    box.innerHTML =
+      '<svg viewBox="-108 -108 216 216">' +
+        '<circle class="dial" r="105"/>' + marks +
+        '<line class="hand hour" y2="-55"/>' +
+        '<line class="hand minute" y2="-86"/>' +
+        '<line class="hand second" y1="18" y2="-92"/>' +
+        '<circle class="pin" r="7"/>' +
+      '</svg>';
 
-  function applyTopSplit(rightPct) {
-    topRightPct = Math.min(85, Math.max(10, rightPct));
-    if (!CLOCK_ON) return;
-    const leftPct = 100 - topRightPct;
-    topLeft.style.flex = '0 0 calc(' + leftPct + '% - 4px)';
-  }
-
-  function setupClock() {
-    if (!CLOCK_ON) {
-      topDivider.style.display = 'none';
-      topRight.style.display = 'none';
-      topLeft.style.flex = '1';
-      return;
-    }
-    const canvas = $('clock-canvas');
-    let ctx = null;
-
-    function resize() {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.max(120, rect.width * dpr);
-      canvas.height = Math.max(120, rect.height * dpr);
-      canvas.style.width = rect.width + 'px';
-      canvas.style.height = rect.height + 'px';
-      ctx = canvas.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-
-    function draw() {
-      if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width;
-      const h = rect.height;
-      const cx = w / 2;
-      const cy = h / 2;
-      const r = Math.min(w, h) / 2 * 0.9;
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = '#c8cdd6';
-      for (let i = 0; i < 60; i++) {
-        const ang = (i / 60) * Math.PI * 2;
-        const inner = (i % 5 === 0) ? r * 0.78 : r * 0.86;
-        const outer = r * 0.95;
-        ctx.lineWidth = (i % 5 === 0) ? 2.5 : 1;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
-        ctx.lineTo(cx + Math.cos(ang) * outer, cy + Math.sin(ang) * outer);
-        ctx.stroke();
+    if (CFG.clockImage) {
+      const wrap = document.createElement('div');
+      const img = new Image();
+      wrap.id = 'clock-img';
+      img.alt = '';
+      img.onerror = () => wrap.remove();
+      if (CFG.clockFilter && CFG.clockFilter !== 'none') {
+        img.style.filter = CFG.clockFilter;
+        img.classList.add('blend');
       }
-      const now = new Date();
-      const sec = now.getSeconds() + now.getMilliseconds() / 1000;
-      const min = now.getMinutes() + sec / 60;
-      const hr = (now.getHours() % 12) + min / 60;
-      const hourAng = (hr / 12) * Math.PI * 2 - Math.PI / 2;
-      const minAng = (min / 60) * Math.PI * 2 - Math.PI / 2;
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = Math.max(4, r * 0.07);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(hourAng) * r * 0.5, cy + Math.sin(hourAng) * r * 0.5);
-      ctx.stroke();
-      ctx.strokeStyle = '#e8ff00';
-      ctx.lineWidth = Math.max(3, r * 0.05);
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(minAng) * r * 0.72, cy + Math.sin(minAng) * r * 0.72);
-      ctx.stroke();
-      ctx.fillStyle = '#ff4d00';
-      ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(3, r * 0.03), 0, Math.PI * 2);
-      ctx.fill();
+      img.src = CFG.clockImage;
+      wrap.appendChild(img);
+      box.appendChild(wrap);
     }
 
-    function tick() {
-      resize();
-      draw();
-      requestAnimationFrame(tick);
-    }
-    new ResizeObserver(resize).observe(topRight);
-    requestAnimationFrame(tick);
-  }
-
-  function readTopIframeText() {
-    try {
-      return iframeTop.contentDocument && iframeTop.contentDocument.body
-        ? iframeTop.contentDocument.body.innerText
-        : '';
-    } catch (_) {
-      return '';
-    }
-  }
-
-  function parseTimeToGo(text) {
-    const patterns = [
-      /Time\s*to\s*go\s*:?\s*(\d+)\s*:\s*(\d{1,2})/i,
-      /Ttg\s*:?\s*(\d+)\s*:\s*(\d{1,2})/i,
-      /Time\s*to\s*go\s*:?\s*(\d+)\s*s/i,
-    ];
-    for (const re of patterns) {
-      const m = text.match(re);
-      if (!m) continue;
-      if (m.length >= 3) return (+m[1]) * 60 + (+m[2]);
-      return +m[1];
-    }
-    return null;
-  }
-
-  function updateTtgBar() {
-    const sec = parseTimeToGo(readTopIframeText());
-    if (sec === null) {
-      ttgFill.style.transform = 'scaleX(0)';
-      ttgFill.classList.add('alert');
-      return;
-    }
-    if (sec > maxTtgSec) maxTtgSec = sec;
-    const ratio = maxTtgSec > 0 ? Math.min(1, sec / maxTtgSec) : 0;
-    ttgFill.style.transform = 'scaleX(' + ratio + ')';
-    ttgFill.classList.toggle('alert', sec <= 0);
-  }
-
-  function parseFlagStatus(text) {
-    const m = text.match(/Flag\s+status\s*:\s*([^\n\r]+)/i);
-    return m ? m[1].trim() : '';
-  }
-
-  function scheduleArchiveRefreshOnce() {
-    if (!ARCHIVE_ON || archiveRefreshTimer) return;
-    archiveRefreshTimer = setTimeout(() => {
-      archiveRefreshTimer = null;
-      silentReloadBottom();
-    }, 5000);
-  }
-
-  function checkFinishedFlag() {
-    const flag = parseFlagStatus(readTopIframeText());
-    const finished = flag.toLowerCase().includes('finished');
-    const wasFinished = lastFlag.toLowerCase().includes('finished');
-    if (finished && !wasFinished) scheduleArchiveRefreshOnce();
-    if (!finished && wasFinished) maxTtgSec = 0;
-    lastFlag = flag;
-  }
-
-  function silentReloadBottom() {
-    if (!ARCHIVE_ON) return;
-    const src = BOTTOM_URL;
-    const next = inactiveBottomFrame();
-    const onReady = () => {
-      next.removeEventListener('load', onReady);
-      bottomFrames[bottomActive].classList.remove('active');
-      next.classList.add('active');
-      bottomActive = 1 - bottomActive;
-      try { next.contentWindow.scrollTo(0, 0); } catch (_) {}
+    const [hour, minute, second] = ['hour', 'minute', 'second'].map(c => box.querySelector('.' + c));
+    return d => {
+      const s = d.getSeconds();
+      const m = d.getMinutes() + s / 60;
+      const h = (d.getHours() % 12) + m / 60;
+      hour.setAttribute('transform', 'rotate(' + h * 30 + ')');
+      minute.setAttribute('transform', 'rotate(' + m * 6 + ')');
+      second.setAttribute('transform', 'rotate(' + s * 6 + ')');
     };
-    next.addEventListener('load', onReady);
-    next.src = src;
   }
 
-  function initBottomFrames() {
-    if (!ARCHIVE_ON) return;
-    activeBottomFrame().src = BOTTOM_URL;
-    inactiveBottomFrame().src = 'about:blank';
-    activeBottomFrame().addEventListener('load', () => {
-      hideLoad('bottom');
-      try { activeBottomFrame().contentWindow.scrollTo(0, 0); } catch (_) {}
-    }, { once: true });
+  // Seven-segment digits: 60×100 units, segments a–g, 13 units thick.
+  const SEG_W = 60, SEG_H = 100;
+  const DIGITS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+
+  function segmentPolygons() {
+    const t = 13 / 2, g = 1.6, mid = SEG_H / 2;
+    const hz = y => [[t + g, y], [2 * t + g, y - t], [SEG_W - 2 * t - g, y - t],
+                     [SEG_W - t - g, y], [SEG_W - 2 * t - g, y + t], [2 * t + g, y + t]];
+    const vt = (x, y0, y1) => [[x, y0], [x + t, y0 + t], [x + t, y1 - t],
+                               [x, y1], [x - t, y1 - t], [x - t, y0 + t]];
+    return {
+      a: hz(t), g: hz(mid), d: hz(SEG_H - t),
+      f: vt(t, t + g, mid - g), b: vt(SEG_W - t, t + g, mid - g),
+      e: vt(t, mid + g, SEG_H - t - g), c: vt(SEG_W - t, mid + g, SEG_H - t - g),
+    };
   }
 
-  function reloadFrame(which) {
-    if (which === 'top') {
-      loadTop.classList.remove('hidden');
-      iframeTop.src = getTopUrl();
+  function buildDigital(box) {
+    const seg = segmentPolygons();
+    const digit = (x, y, scale, color) =>
+      '<g class="digit" style="color:var(' + color + ')" transform="translate(' + x + ' ' + y + ') scale(' + scale + ')">' +
+      Object.keys(seg).map(k => '<polygon class="seg" data-seg="' + k + '" points="' + seg[k].join(' ') + '"/>').join('') +
+      '</g>';
+    const pair = (x, y, scale, color) => digit(x, y, scale, color) + digit(x + (SEG_W + 12) * scale, y, scale, color);
+
+    // Stacked HH / MM / SS to fill the tall, narrow column
+    box.innerHTML =
+      '<svg viewBox="-4 -4 140 312"><g transform="skewX(-5) translate(8 0)">' +
+        pair(0, 0, 1, '--clock-hour') +
+        pair(0, 118, 1, '--clock-minute') +
+        pair(33, 240, 0.5, '--clock-second') +
+      '</g></svg>';
+
+    const digits = [...box.querySelectorAll('.digit')];
+    const show = (el, n) => el.querySelectorAll('.seg').forEach(p =>
+      p.classList.toggle('on', DIGITS[n].includes(p.dataset.seg)));
+    return d => {
+      [d.getHours(), d.getMinutes(), d.getSeconds()].forEach((v, i) => {
+        show(digits[2 * i], Math.floor(v / 10));
+        show(digits[2 * i + 1], v % 10);
+      });
+    };
+  }
+
+  function buildClock() {
+    const box = $('clock');
+    if (!CFG.clock) {
+      box.remove();
+      $('clock-handle').remove();
       return;
     }
-    if (which === 'bottom' && ARCHIVE_ON) {
-      loadBottom.classList.remove('hidden');
-      silentReloadBottom();
+    setClockWidth(CFG.clockWidth);
+    box.classList.add(CFG.clockStyle);
+    const update = CFG.clockStyle === 'digital' ? buildDigital(box) : buildAnalog(box);
+    (function tick() {
+      update(new Date());
+      setTimeout(tick, 1010 - (Date.now() % 1000));   // just after each full second
+    })();
+    dragHandle($('clock-handle'), 'col-resize', x => {
+      const r = $('top').getBoundingClientRect();
+      setClockWidth((r.right - x) / r.width * 100);
+    });
+  }
+
+  // ── Toolbar ────────────────────────────────────────────────────────────────
+  function showEditor(open) {
+    $('url-edit').classList.toggle('hidden', !open);
+    $('url-top').classList.toggle('hidden', open);
+    $('btn-edit').classList.toggle('hidden', open);
+    if (open) {
+      $('url-input').value = liveUrl.replace(BASE, '');
+      $('url-input').focus();
     }
   }
 
-  function setTopPath(path, skipAuto) {
-    currentTopPath = path;
-    $('url-top').textContent = path;
-    loadTop.classList.remove('hidden');
-    iframeTop.src = getTopUrl(path);
-    if (!skipAuto) startNoEventCheck(path);
+  function commitEditor() {
+    let v = $('url-input').value.trim();
+    showEditor(false);
+    if (!v) return;
+    if (!v.includes('://') && !/[/?#]$/.test(v)) v += '/';
+    autoSwitch = false;   // respect a manual choice
+    loadLive(toUrl(v), true);
   }
 
-  const NO_EVENT = "There's no active event now";
-  let noEventTimer = null;
-
-  function startNoEventCheck(path) {
-    clearTimeout(noEventTimer);
-    noEventTimer = setTimeout(() => checkNoEvent(path), 5000);
-  }
-
-  function checkNoEvent(path) {
-    if (!readTopIframeText().includes(NO_EVENT)) return;
-    if (path !== 'channel2/') {
-      setTopPath('channel2/');
-      noEventTimer = setTimeout(() => {
-        if (readTopIframeText().includes(NO_EVENT)) setTopPath('channel1/', true);
-      }, 6000);
-    }
-  }
-
-  function openUrlEditor() {
-    $('url-input').value = currentTopPath;
-    $('url-edit-wrap').classList.add('visible');
-    $('url-top').style.display = 'none';
-    $('btn-edit-url').style.display = 'none';
-    $('url-input').focus();
-  }
-
-  function commitUrlEdit() {
-    const raw = $('url-input').value.trim().replace(/^\/+/, '');
-    const path = raw ? (raw.endsWith('/') ? raw : raw + '/') : 'channel1/';
-    $('url-edit-wrap').classList.remove('visible');
-    $('url-top').style.display = '';
-    $('btn-edit-url').style.display = '';
-    setTopPath(path);
-  }
-
-  $('btn-edit-url').addEventListener('click', openUrlEditor);
-  $('url-confirm').addEventListener('click', commitUrlEdit);
+  $('btn-edit').addEventListener('click', () => showEditor(true));
+  $('url-ok').addEventListener('click', commitEditor);
   $('url-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') commitUrlEdit();
-    if (e.key === 'Escape') {
-      $('url-edit-wrap').classList.remove('visible');
-      $('url-top').style.display = '';
-      $('btn-edit-url').style.display = '';
-    }
+    if (e.key === 'Enter') commitEditor();
+    if (e.key === 'Escape') showEditor(false);
   });
+  document.querySelectorAll('[data-reload]').forEach(btn => btn.addEventListener('click', () =>
+    (btn.dataset.reload === 'live' ? loadLive(liveUrl, true) : loadArchive())));
+  document.querySelectorAll('[data-open]').forEach(btn => btn.addEventListener('click', () =>
+    window.open(btn.dataset.open === 'live' ? liveUrl : CFG.archiveUrl, '_blank')));
+  document.querySelectorAll('[data-snap]').forEach(btn => btn.addEventListener('click', () =>
+    setSplit(+btn.dataset.snap)));
 
-  if (ARCHIVE_ON && CFG.archiveTitle) $('archive-badge').textContent = CFG.archiveTitle;
-
-  document.querySelectorAll('[data-open]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.open === 'bottom' && !ARCHIVE_ON) return;
-      const url = btn.dataset.open === 'top' ? getTopUrl() : BOTTOM_URL;
-      window.open(url, '_blank');
+  // ── Start ──────────────────────────────────────────────────────────────────
+  document.body.classList.toggle('kiosk', CFG.kiosk);
+  if (CFG.archive) {
+    setSplit(CFG.split);
+    dragHandle($('split-handle'), 'ns-resize', (x, y) => {
+      const r = $('main').getBoundingClientRect();
+      setSplit((y - r.top) / r.height * 100);
     });
-  });
-  document.querySelectorAll('[data-reload]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.reload === 'bottom' && !ARCHIVE_ON) return;
-      reloadFrame(btn.dataset.reload);
-    });
-  });
-  if (ARCHIVE_ON) {
-    document.querySelectorAll('[data-snap]').forEach(btn => {
-      btn.addEventListener('click', () => applyLayout(+btn.dataset.snap));
-    });
+    loadArchive();
+  } else {
+    document.body.classList.add('no-archive');
+    document.querySelectorAll('.archive-ui').forEach(el => el.classList.add('hidden'));
   }
-
-  iframeTop.addEventListener('load', () => {
-    hideLoad('top');
-    startNoEventCheck(currentTopPath);
-  });
-
-  let dragV = false;
-  let dragH = false;
-  let startY = 0;
-  let startTopH = 0;
-  let startX = 0;
-  let startLeftW = 0;
-
-  if (ARCHIVE_ON) {
-    divider.addEventListener('mousedown', e => startDragV(e));
-    divider.addEventListener('touchstart', e => startDragV(e), { passive: false });
-  }
-  topDivider.addEventListener('mousedown', e => startDragH(e));
-  topDivider.addEventListener('touchstart', e => startDragH(e), { passive: false });
-
-  function startDragV(e) {
-    if (!ARCHIVE_ON) return;
-    e.preventDefault();
-    dragV = true;
-    divider.classList.add('dragging');
-    dragOverlay.style.display = 'block';
-    dragOverlay.style.cursor = 'ns-resize';
-    startY = e.touches ? e.touches[0].clientY : e.clientY;
-    startTopH = panelTop.getBoundingClientRect().height;
-    bindDragV();
-  }
-
-  function startDragH(e) {
-    if (!CLOCK_ON) return;
-    e.preventDefault();
-    dragH = true;
-    dragOverlay.style.display = 'block';
-    dragOverlay.style.cursor = 'col-resize';
-    startX = e.touches ? e.touches[0].clientX : e.clientX;
-    startLeftW = topLeft.getBoundingClientRect().width;
-    bindDragH();
-  }
-
-  function onDragV(e) {
-    if (!dragV) return;
-    e.preventDefault();
-    const y = e.touches ? e.touches[0].clientY : e.clientY;
-    const totalH = container.getBoundingClientRect().height - 6;
-    applyLayout(((startTopH + (y - startY)) / totalH) * 100);
-  }
-
-  function onDragH(e) {
-    if (!dragH) return;
-    e.preventDefault();
-    const x = e.touches ? e.touches[0].clientX : e.clientX;
-    const totalW = topInner.getBoundingClientRect().width;
-    const rightPct = Math.round(((totalW - Math.max(80, startLeftW + (x - startX))) / totalW) * 100);
-    applyTopSplit(rightPct);
-  }
-
-  function stopDragV() {
-    dragV = false;
-    divider.classList.remove('dragging');
-    dragOverlay.style.display = 'none';
-    unbindDragV();
-  }
-
-  function stopDragH() {
-    dragH = false;
-    dragOverlay.style.display = 'none';
-    unbindDragH();
-  }
-
-  function bindDragV() {
-    document.addEventListener('mousemove', onDragV);
-    document.addEventListener('mouseup', stopDragV);
-    document.addEventListener('touchmove', onDragV, { passive: false });
-    document.addEventListener('touchend', stopDragV);
-  }
-  function unbindDragV() {
-    document.removeEventListener('mousemove', onDragV);
-    document.removeEventListener('mouseup', stopDragV);
-    document.removeEventListener('touchmove', onDragV);
-    document.removeEventListener('touchend', stopDragV);
-  }
-  function bindDragH() {
-    document.addEventListener('mousemove', onDragH);
-    document.addEventListener('mouseup', stopDragH);
-    document.addEventListener('touchmove', onDragH, { passive: false });
-    document.addEventListener('touchend', stopDragH);
-  }
-  function unbindDragH() {
-    document.removeEventListener('mousemove', onDragH);
-    document.removeEventListener('mouseup', stopDragH);
-    document.removeEventListener('touchmove', onDragH);
-    document.removeEventListener('touchend', stopDragH);
-  }
-
-  applyArchiveVisibility();
-  applyLayout(topPercent);
-  applyTopSplit(topRightPct);
-  setupClock();
-  setTopPath(currentTopPath, true);
-
-  if (ARCHIVE_ON) {
-    initBottomFrames();
-    setInterval(() => {
-      updateTtgBar();
-      checkFinishedFlag();
-    }, 1000);
-  }
+  buildClock();
+  loadLive(CFG.top, true);
 })();
 </script>
 </body>

@@ -1,20 +1,29 @@
+# Chronomoto kiosk: cage (Wayland kiosk compositor) + Chromium on tty1.
+# Installed by setup.sh, which fills in __KIOSK_USER__ and __APP_DIR__.
+# Replaces the login prompt on tty1; no desktop or autologin needed.
+
 [Unit]
-Description=Chronomoto split-view kiosk (Chromium fullscreen)
-After=graphical.target network-online.target
-Wants=network-online.target
-# Wait for desktop session / display manager
-After=display-manager.service
+Description=Chronomoto kiosk (cage + Chromium on tty1)
+After=systemd-user-sessions.service getty@tty1.service
+Conflicts=getty@tty1.service
+StartLimitIntervalSec=0
 
 [Service]
-Type=simple
 User=__KIOSK_USER__
-Group=__KIOSK_USER__
-Environment=DISPLAY=:0
-Environment=XAUTHORITY=/home/__KIOSK_USER__/.Xauthority
-WorkingDirectory=/opt/advanced-chronomoto
-ExecStart=/opt/advanced-chronomoto/raspberry-pi/kiosk.sh
-Restart=on-failure
-RestartSec=15
+# A real login session (logind seat, XDG_RUNTIME_DIR) on tty1 for cage
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStart=__APP_DIR__/raspberry-pi/kiosk.sh
+Restart=always
+RestartSec=5
 
 [Install]
-WantedBy=graphical.target
+WantedBy=multi-user.target
