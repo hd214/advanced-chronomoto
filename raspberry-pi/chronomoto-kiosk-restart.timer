@@ -1,0 +1,11 @@
+# Restart the Chronomoto kiosk every day at 05:00 (Pi's local time zone):
+# a fresh Chromium keeps memory in check on small Pis. Settings and archive are kept.
+
+[Unit]
+Description=Daily restart of the Chronomoto kiosk
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+
+[Install]
+WantedBy=timers.target

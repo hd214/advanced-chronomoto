@@ -93,6 +93,7 @@ sudo systemctl restart chronomoto-kiosk   # apply settings / restart
 sudo systemctl stop chronomoto-kiosk      # stop (the login prompt returns on the screen)
 systemctl status chronomoto-kiosk         # status
 journalctl -u chronomoto-kiosk -f         # logs
+systemctl list-timers chronomoto-kiosk-restart.timer   # next daily restart
 ```
 
 ## How it works
@@ -108,6 +109,7 @@ journalctl -u chronomoto-kiosk -f         # logs
   - Turns the settings into URL parameters for `split-view/index.html`.
   - Starts Chromium in kiosk mode inside cage, with the `userscripts/` folder loaded as an extension (row highlighter and archiver).
 - Saved races are kept in Chromium's local storage on the Pi. Only the newest 100 are kept; older ones are dropped automatically.
+- The kiosk restarts every day at **05:00** (the Pi's time zone, set in Raspberry Pi Imager) to keep Chromium's memory in check. The screen is blank for about 10 seconds; settings and saved races are kept. To change the time, edit `OnCalendar=` with `sudo systemctl edit --full chronomoto-kiosk-restart.timer`; to turn it off, run `sudo systemctl disable --now chronomoto-kiosk-restart.timer`.
 
 ## Troubleshooting
 

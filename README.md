@@ -121,6 +121,7 @@ advanced-chronomoto/
     ├── setup.sh                        # install / update on Raspberry Pi OS Lite
     ├── kiosk.sh                        # settings → URL → cage + Chromium
     ├── chronomoto-kiosk.service        # systemd unit (tty1)
+    ├── chronomoto-kiosk-restart.*      # daily restart at 05:00 (timer + service)
     └── chronomoto.conf.example         # → /etc/chronomoto.conf
 ```
 

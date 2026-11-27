@@ -1,0 +1,8 @@
+# Started by chronomoto-kiosk-restart.timer. try-restart only restarts a running kiosk.
+
+[Unit]
+Description=Restart the Chronomoto kiosk
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart chronomoto-kiosk.service

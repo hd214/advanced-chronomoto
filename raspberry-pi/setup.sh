@@ -98,6 +98,9 @@ mv "$TMP" "$APP_DIR"
 log "Installing chronomoto-kiosk.service"
 sed -e "s|__KIOSK_USER__|$KIOSK_USER|g" -e "s|__APP_DIR__|$APP_DIR|g" \
   "$APP_DIR/raspberry-pi/chronomoto-kiosk.service" > "$SERVICE"
+# Daily restart at 05:00
+cp "$APP_DIR/raspberry-pi/chronomoto-kiosk-restart.service" \
+   "$APP_DIR/raspberry-pi/chronomoto-kiosk-restart.timer" /etc/systemd/system/
 
 # Leftovers of the old desktop-based kiosk
 rm -f /etc/lightdm/lightdm.conf.d/99-chronomoto-kiosk.conf \
@@ -107,6 +110,7 @@ rm -f /etc/lightdm/lightdm.conf.d/99-chronomoto-kiosk.conf \
 systemctl daemon-reload
 systemctl set-default multi-user.target >/dev/null   # no desktop session needed
 systemctl enable chronomoto-kiosk.service
+systemctl enable --now chronomoto-kiosk-restart.timer
 systemctl enable ssh >/dev/null 2>&1 || true
 
 log ""
