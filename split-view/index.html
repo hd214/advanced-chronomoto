@@ -284,6 +284,7 @@
 
   const $ = id => document.getElementById(id);
   const NO_EVENT_SWITCH_MS = 30000;
+  const STATUS_TIMEOUT_MS  = 60000;   // live frame silent this long → reload (e.g. network error page)
 
   // ── Frames ─────────────────────────────────────────────────────────────────
   // A fresh iframe element per load: a real reload even when only the #hash matches.
@@ -304,6 +305,7 @@
 
   function loadLive(url, showLoading) {
     liveUrl = url;
+    lastStatusAt = Date.now();
     $('url-top').textContent = url.replace(BASE, '');
     resetStatus();
     loadFrame('live', url + frameHash, showLoading);
@@ -317,6 +319,16 @@
   let maxTtg = 0;
   let wasFinished = false;
   let noEventSince = 0;
+  let lastStatusAt = Date.now();
+  let statusSeen = false;   // userscripts proved present (on desktop they may not be installed)
+
+  // Watchdog: the userscripts report every 2 s. Silence means the frame is stuck,
+  // e.g. on Chrome's error page after a network drop, so reload both frames.
+  setInterval(() => {
+    if (!(CFG.kiosk || statusSeen) || Date.now() - lastStatusAt < STATUS_TIMEOUT_MS) return;
+    loadLive(liveUrl, false);
+    if (CFG.archive) loadFrame('archive', CFG.archiveUrl, false);
+  }, 10000);
 
   function resetStatus() {
     maxTtg = 0;
@@ -336,6 +348,8 @@
   window.addEventListener('message', e => {
     const s = e.data;
     if (!s || s.type !== 'chronomoto:status' || e.source !== $('live').contentWindow) return;
+    lastStatusAt = Date.now();
+    statusSeen = true;
 
     const finished = /finished/i.test(s.flag || '');
     if (wasFinished && !finished) maxTtg = 0;   // next session starts

@@ -24,6 +24,8 @@ UtmpMode=user
 ExecStart=__APP_DIR__/raspberry-pi/kiosk.sh
 Restart=always
 RestartSec=5
+# Fresh Chromium once a day (keeps memory in check on small Pis; settings and archive are kept)
+RuntimeMaxSec=24h
 
 [Install]
 WantedBy=multi-user.target
